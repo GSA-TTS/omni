@@ -1051,6 +1051,11 @@ def init(
     group: list[str] = typer.Option(
         None, "--group", help="Roster SLUG.FIELD=TOML_VALUE; repeatable"
     ),
+    team: list[str] = typer.Option(
+        None,
+        "--team",
+        help="Role-aware team SLUG.FIELD=TOML_VALUE; repeatable",
+    ),
     github_org: str | None = typer.Option(None, "--github-org"),
     github_repo: list[str] = typer.Option(None, "--github-repo", help="Repeatable"),
     github_project_number: int | None = typer.Option(None, "--github-project-number"),
@@ -1087,6 +1092,7 @@ def init(
     project = list(project or [])
     user = list(user or [])
     group = list(group or [])
+    team = list(team or [])
     label = list(label or [])
     convenience = {
         "github.org": github_org,
@@ -1119,8 +1125,8 @@ def init(
     generated = {
         "omni-project.toml": lambda: build_project_toml(project),
         "users.toml": lambda: (
-            build_users_toml(user, group)
-            if user or group
+            build_users_toml(user, group, team)
+            if user or group or team
             else resource_text(template_name("users.toml"))
         ),
         ".env": lambda: resource_text(template_name(".env")),

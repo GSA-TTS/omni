@@ -31,9 +31,10 @@ USERS_TOML = Path(__file__).resolve().parent.parent / "users.toml"
 class UserRoster:
     """Email-pivoted lookups over the users roster."""
 
-    def __init__(self, users: dict[str, dict]):
+    def __init__(self, users: dict[str, dict], teams: dict[str, dict] | None = None):
         # users["email"] = {gh, helix, gitlab}; lower-case the email keys.
         self._by_email = {email.lower(): entry for email, entry in users.items()}
+        self._teams = {slug: entry for slug, entry in (teams or {}).items()}
 
     @classmethod
     def load(cls, path: Path = USERS_TOML, validate: bool = True) -> UserRoster:
@@ -42,7 +43,7 @@ class UserRoster:
         data = tomllib.loads(path.read_text())
         if validate:
             _validate_users(data, path)
-        return cls(data.get("users", {}))
+        return cls(data.get("users", {}), data.get("teams", {}))
 
     def username_for_target(self, target: str, email: str) -> str | None:
         """Username for an email on a logical target (gh-tts/gh-helix/gl-cg)."""
@@ -99,6 +100,29 @@ class UserRoster:
                     out[login.lower()] = email
         return out
 
+    def team_members_for_target(self, team: str, target: str) -> dict[str, str]:
+        """Resolve one declared team to target-host login -> role.
+
+        The roster's email remains the canonical identity. Access-management
+        callers must not guess a GitHub.com or Helix login when one is missing;
+        this fails closed instead.
+        """
+        entry = self._teams.get(team)
+        if entry is None:
+            raise KeyError(f"unknown team: {team}")
+        field = TARGET_FIELD.get(target)
+        if field not in {"gh", "helix"}:
+            raise ValueError(f"team membership is unsupported for target: {target}")
+        resolved: dict[str, str] = {}
+        for email, role in entry["members"].items():
+            username = self.username_for_target(target, email)
+            if not username:
+                raise ValueError(
+                    f"team {team!r} member {email!r} has no {field} username"
+                )
+            resolved[username] = role
+        return resolved
+
 
 def _validate_users(data: dict, source: Path | None) -> None:
     """Validate users.toml against schema/users.schema.json if jsonschema is present.
@@ -134,5 +158,14 @@ def _validate_users(data: dict, source: Path | None) -> None:
         if unknown:
             sys.exit(
                 f"users.toml invalid{f' in {source}' if source else ''}: group {group!r} references unknown users: "
+                f"{', '.join(unknown)}"
+            )
+    for team, entry in data.get("teams", {}).items():
+        unknown = sorted(
+            email for email in entry["members"] if email.lower() not in users
+        )
+        if unknown:
+            sys.exit(
+                f"users.toml invalid{f' in {source}' if source else ''}: team {team!r} references unknown users: "
                 f"{', '.join(unknown)}"
             )

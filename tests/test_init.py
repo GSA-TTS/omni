@@ -43,6 +43,34 @@ def test_init_generates_and_validates_all_config_files(tmp_path):
     cli.validate(tmp_path / "omni-project.toml", tmp_path / "users.toml")
 
 
+def test_init_supports_role_aware_team_membership_map(tmp_path):
+    result = runner.invoke(
+        cli.app,
+        [
+            "init",
+            "--directory",
+            str(tmp_path),
+            "--project",
+            _PROJECT[0],
+            "--project",
+            _PROJECT[1],
+            "--project",
+            _PROJECT[2],
+            "--user",
+            'person@agency.gov.gh="login"',
+            "--team",
+            'engineering.github_org="example-org"',
+            "--team",
+            'engineering.members={"person@agency.gov"="maintainer"}',
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    users = tomllib.loads((tmp_path / "users.toml").read_text())
+    assert users["teams"]["engineering"]["members"] == {
+        "person@agency.gov": "maintainer"
+    }
+
+
 def test_init_validates_before_writing_any_file(tmp_path):
     result = runner.invoke(
         cli.app,

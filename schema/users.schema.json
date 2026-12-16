@@ -68,6 +68,32 @@
           }
         }
       }
+    },
+    "teams": {
+      "type": "object",
+      "description": "Map of stable team slug to host coordinates and email-keyed membership roles for access-management consumers.",
+      "propertyNames": {
+        "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+        "description": "Lowercase, hyphen-delimited stable team slug."
+      },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["members"],
+        "properties": {
+          "github_org": {"type": "string", "minLength": 1},
+          "github_team": {"type": "string", "pattern": "^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$"},
+          "helix_org": {"type": "string", "minLength": 1},
+          "helix_team": {"type": "string", "pattern": "^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$"},
+          "members": {
+            "type": "object",
+            "description": "GSA email key -> GitHub team role.",
+            "minProperties": 1,
+            "propertyNames": {"format": "email"},
+            "additionalProperties": {"enum": ["member", "maintainer"]}
+          }
+        }
+      }
     }
   }
 }

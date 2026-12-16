@@ -60,3 +60,22 @@ def test_build_users_toml_validates_group_references():
 def test_build_users_toml_rejects_unknown_group_member():
     with pytest.raises(SystemExit, match="references unknown users"):
         build_users_toml([], ['team.members=["missing@agency.gov"]'])
+
+
+def test_build_users_toml_supports_role_aware_team_membership_map():
+    rendered = build_users_toml(
+        [
+            'person@agency.gov.gh="public-login"',
+            'person@agency.gov.helix="helix-login"',
+        ],
+        [],
+        [
+            'engineering.github_org="example-org"',
+            'engineering.github_team="engineering"',
+            'engineering.members={"person@agency.gov"="maintainer"}',
+        ],
+    )
+    data = tomllib.loads(rendered)
+    assert data["teams"]["engineering"]["members"] == {
+        "person@agency.gov": "maintainer"
+    }
