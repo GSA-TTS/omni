@@ -63,6 +63,42 @@ class TestAcliJiraAdapter:
         assert "--description" not in argv
         assert "--assignee" in argv and "--labels" in argv
 
+    def test_create_supports_epic_description_and_parent(self, mocker):
+        run_mock = mocker.patch(
+            "subprocess.run", return_value=_mock_completed("FPDF-900")
+        )
+        adapter = AcliJiraAdapter("acli", "FPDF")
+        from harness.models import CanonicalIssue
+
+        key = adapter.create_issue(
+            CanonicalIssue.create_new(
+                title="DQX remediation",
+                body_markdown="Acceptance criteria",
+                jira_issue_type="Story",
+                jira_parent="FPDF-899",
+            )
+        )
+
+        assert key == "FPDF-900"
+        argv = run_mock.call_args.args[0]
+        assert argv[argv.index("--type") + 1] == "Story"
+        assert argv[argv.index("--description") + 1] == "Acceptance criteria"
+        assert argv[argv.index("--parent") + 1] == "FPDF-899"
+
+    def test_create_defaults_to_task_without_optional_jira_fields(self, mocker):
+        run_mock = mocker.patch(
+            "subprocess.run", return_value=_mock_completed("FPDF-900")
+        )
+        adapter = AcliJiraAdapter("acli", "FPDF")
+        from harness.models import CanonicalIssue
+
+        adapter.create_issue(CanonicalIssue.create_new(title="T", body_markdown=""))
+
+        argv = run_mock.call_args.args[0]
+        assert argv[argv.index("--type") + 1] == "Task"
+        assert "--description" not in argv
+        assert "--parent" not in argv
+
     def test_edit_no_op_when_nothing_to_change(self, mocker):
         run_mock = mocker.patch("subprocess.run")
         adapter = AcliJiraAdapter("acli", "FPDF")
@@ -75,6 +111,28 @@ class TestAcliJiraAdapter:
         adapter = AcliJiraAdapter("acli", "FPDF")
         ok, msg = adapter.edit("FPDF-402", add_labels=["bug"], dry_run=True)
         assert ok and msg.startswith("dry-run:")
+        run_mock.assert_not_called()
+
+    def test_append_comment_creates_without_reading_or_updating_comments(self, mocker):
+        run_mock = mocker.patch("subprocess.run", return_value=_mock_completed(""))
+        adapter = AcliJiraAdapter("acli", "FPDF")
+
+        adapter.append_comment("FPDF-402", "Schema review complete")
+
+        assert run_mock.call_count == 1
+        argv = run_mock.call_args.args[0]
+        assert argv[:5] == ["acli", "jira", "workitem", "comment", "create"]
+        assert "list" not in argv
+        assert "update" not in argv
+        assert "[github-sync]" not in argv
+
+    def test_append_comment_rejects_blank_body(self, mocker):
+        run_mock = mocker.patch("subprocess.run")
+        adapter = AcliJiraAdapter("acli", "FPDF")
+
+        with pytest.raises(AdapterError, match="body cannot be empty"):
+            adapter.append_comment("FPDF-402", " \n ")
+
         run_mock.assert_not_called()
 
     def test_upsert_sync_comment_updates_existing_in_place(self, mocker):

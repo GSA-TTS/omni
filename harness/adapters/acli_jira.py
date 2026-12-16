@@ -145,6 +145,9 @@ class AcliJiraAdapter(BaseIssueAdapter):
     # ---- writes ------------------------------------------------------------
 
     def create_issue(self, issue: CanonicalIssue) -> str:
+        issue_type = (issue.jira_issue_type or "Task").strip()
+        if not issue_type:
+            raise AdapterError("Jira work item type cannot be empty")
         argv = [
             self.acli_bin,
             "jira",
@@ -153,10 +156,14 @@ class AcliJiraAdapter(BaseIssueAdapter):
             "--project",
             self.project_key,
             "--type",
-            "Task",
+            issue_type,
             "--summary",
             issue.title,
         ]
+        if issue.body_markdown:
+            argv += ["--description", issue.body_markdown]
+        if issue.jira_parent:
+            argv += ["--parent", issue.jira_parent]
         if issue.labels:
             argv += ["--labels", ",".join(sorted(set(issue.labels)))]
         key = self._run_cli(argv, parse_json=False)
@@ -172,6 +179,25 @@ class AcliJiraAdapter(BaseIssueAdapter):
             issue_id,
             assignee=issue.assignees[0] if issue.assignees else None,
             add_labels=issue.labels,
+        )
+
+    def change_type(self, issue_id: str, issue_type: str) -> None:
+        """Change only a work-item type; never edits description or comments."""
+        if not issue_type.strip():
+            raise AdapterError("Jira work item type cannot be empty")
+        self._run_cli(
+            [
+                self.acli_bin,
+                "jira",
+                "workitem",
+                "edit",
+                "--key",
+                issue_id,
+                "--type",
+                issue_type,
+                "--yes",
+            ],
+            parse_json=False,
         )
 
     def edit(
@@ -205,6 +231,30 @@ class AcliJiraAdapter(BaseIssueAdapter):
         return True, "updated"
 
     # ---- comments ----------------------------------------------------------
+
+    def append_comment(self, issue_id: str, body: str) -> None:
+        """Append a standalone human-readable comment without reading or editing others.
+
+        This intentionally does not reuse ``upsert_sync_comment``: review and
+        operational notes must never be marked as, or overwrite, managed
+        ``[github-sync]`` state.
+        """
+        if not body.strip():
+            raise AdapterError("Jira comment body cannot be empty")
+        self._run_cli(
+            [
+                self.acli_bin,
+                "jira",
+                "workitem",
+                "comment",
+                "create",
+                "--key",
+                issue_id,
+                "--body",
+                body,
+            ],
+            parse_json=False,
+        )
 
     def list_comments(self, issue_id: str) -> list[dict]:
         data = self._run_cli(
