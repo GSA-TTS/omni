@@ -226,10 +226,11 @@ configured by two files:
   GitLab targets, mirror remotes, sync flags, label map). Validated against
   [schema/omni-project.schema.json](schema/omni-project.schema.json) via a
   top-level `schema_version` for forward evolution.
-- **`users.toml`** — gitignored team roster (emails -> per-host usernames and
-  group membership). The GitHub-login -> Jira-email developer map is derived
-  from it. Groups provide metadata for future GitHub team provisioning and
-  CODEOWNERS generation.
+- **`users.toml`** — gitignored team roster (emails -> per-host usernames,
+  legacy group membership, and role-aware GitHub.com/Helix team membership).
+  The GitHub-login -> Jira-email developer map is derived from it. The roster
+  is the local input for future GitHub team provisioning and CODEOWNERS
+  generation; it does not itself make remote access changes.
 
 Copy the templates and fill in real values (or run `omni-sync init`):
 
@@ -260,6 +261,17 @@ gitlab = "gitlab-login-1"    # workshop.cloud.gov
 github_org = "example-org"
 github_team = "example-team"
 members = ["person.one@agency.gov"]
+
+# Role-aware team model for access-management consumers. Email is the map key;
+# each leaf is exactly "member" or "maintainer".
+[teams."example-engineering"]
+github_org = "GSA-TTS"
+github_team = "example-engineering"
+helix_org = "mcaas-tts"
+helix_team = "example-engineering"
+
+[teams."example-engineering".members]
+"person.one@agency.gov" = "maintainer"
 ```
 
 So `--assignee person.one@agency.gov --to gh-helix` assigns `ghes-login-1`,
@@ -269,6 +281,23 @@ with a warning rather than failing the whole command.
 
 Group members must reference email keys declared under `[users]`. Host fields
 may be omitted or set to an empty string while a username is not yet known.
+Role-aware `[teams]` members use the same email keys, but their role leaves are
+restricted to `member` or `maintainer`. Access-management consumers must reject
+a declared GitHub.com or Helix team member that lacks that target's username;
+they must never infer a login from a display name. Existing `[groups]` entries
+remain supported for backward compatibility.
+
+Generate a local roster noninteractively with a mapping value for email-keyed
+team roles. Do not put tokens or actual user data in source-controlled files:
+
+```sh
+omni-sync init --directory . \
+  --user 'person.one@agency.gov.gh="gh-login-1"' \
+  --user 'person.one@agency.gov.helix="ghes-login-1"' \
+  --team 'example-engineering.github_org="GSA-TTS"' \
+  --team 'example-engineering.helix_org="mcaas-tts"' \
+  --team 'example-engineering.members={"person.one@agency.gov"="maintainer"}'
+```
 
 > Note the Helix value is the login, not the `_gsagov` SSO handle — see the
 > Helix SSO note under Authentication.

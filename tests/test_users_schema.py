@@ -67,6 +67,31 @@ def test_group_with_unknown_member_rejected():
         _validate_users(data, _EXAMPLE)
 
 
+def test_role_aware_team_with_known_members_passes():
+    data = tomllib.loads(
+        '[users."a@agency.gov"]\ngh = "a"\nhelix = "a_h"\n'
+        '[teams."engineering"]\ngithub_org = "example-org"\ngithub_team = "engineering"\n'
+        '[teams."engineering".members]\n"a@agency.gov" = "maintainer"\n'
+    )
+    _validate_users(data, _EXAMPLE)
+
+
+def test_role_aware_team_rejects_unknown_members_and_invalid_roles():
+    unknown = tomllib.loads(
+        '[users."a@agency.gov"]\ngh = "a"\n'
+        '[teams."engineering".members]\n"missing@agency.gov" = "member"\n'
+    )
+    with pytest.raises(SystemExit, match="team 'engineering' references unknown users"):
+        _validate_users(unknown, _EXAMPLE)
+
+    invalid_role = tomllib.loads(
+        '[users."a@agency.gov"]\ngh = "a"\n'
+        '[teams."engineering".members]\n"a@agency.gov" = "admin"\n'
+    )
+    with pytest.raises(SystemExit, match="users.toml invalid"):
+        _validate_users(invalid_role, _EXAMPLE)
+
+
 def test_group_slug_must_be_stable_kebab_case():
     data = tomllib.loads(
         '[users."a@agency.gov"]\ngh = "a"\n'

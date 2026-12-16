@@ -31,7 +31,9 @@ def build_project_toml(assignments: list[str]) -> str:
     return tomli_w.dumps(data)
 
 
-def build_users_toml(users: list[str], groups: list[str]) -> str:
+def build_users_toml(
+    users: list[str], groups: list[str], teams: list[str] | None = None
+) -> str:
     data: dict[str, Any] = {}
     for assignment in users:
         email, field, value = _parse_roster_assignment(assignment, "user")
@@ -39,6 +41,9 @@ def build_users_toml(users: list[str], groups: list[str]) -> str:
     for assignment in groups:
         slug, field, value = _parse_roster_assignment(assignment, "group")
         _assign(data, ("groups", slug, field), value)
+    for assignment in teams or []:
+        slug, field, value = _parse_roster_assignment(assignment, "team")
+        _assign(data, ("teams", slug, field), value)
     _validate_users(data, None)
     return tomli_w.dumps(data)
 

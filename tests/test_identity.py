@@ -70,6 +70,44 @@ def test_github_login_to_jira_email_covers_both_hosts():
     assert mapping["ghes-login"] == "dev.user@agency.gov"
 
 
+def test_team_members_resolve_email_keyed_roles_per_github_host():
+    roster = UserRoster(
+        {
+            "dev.user@agency.gov": {"gh": "public-login", "helix": "helix-login"},
+            "member.user@agency.gov": {"gh": "member-login", "helix": "member-helix"},
+        },
+        {
+            "engineering": {
+                "members": {
+                    "dev.user@agency.gov": "maintainer",
+                    "member.user@agency.gov": "member",
+                }
+            }
+        },
+    )
+    assert roster.team_members_for_target("engineering", "gh-tts") == {
+        "public-login": "maintainer",
+        "member-login": "member",
+    }
+    assert roster.team_members_for_target("engineering", "gh-helix") == {
+        "helix-login": "maintainer",
+        "member-helix": "member",
+    }
+
+
+def test_team_members_fail_closed_when_target_login_is_missing():
+    roster = UserRoster(
+        {"dev.user@agency.gov": {"gh": "public-login"}},
+        {"engineering": {"members": {"dev.user@agency.gov": "member"}}},
+    )
+    try:
+        roster.team_members_for_target("engineering", "gh-helix")
+    except ValueError as exc:
+        assert "has no helix username" in str(exc)
+    else:
+        raise AssertionError("expected a missing target-host login to fail closed")
+
+
 def test_load_reads_example_roster():
     # The committed template uses placeholders; the real file is gitignored.
     path = Path(__file__).resolve().parent.parent / "users.toml.example"

@@ -32,3 +32,16 @@ members = [
   "person.one@agency.gov",
   "person.two@agency.gov",
 ]
+
+# Role-aware teams are the canonical source for future GitHub.com and Helix
+# access-management exports. Email remains the stable identity key; roles are
+# restricted to member or maintainer.
+[teams."example-engineering"]
+github_org = "example-org"
+github_team = "example-engineering"
+helix_org = "example-owner"
+helix_team = "example-engineering"
+
+[teams."example-engineering".members]
+"person.one@agency.gov" = "maintainer"
+"person.two@agency.gov" = "member"
