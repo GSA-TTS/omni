@@ -108,14 +108,14 @@ def _validate_supported_settings(cfg: dict, source: Path | None) -> None:
 def _developers_from_users(users: dict[str, dict]) -> dict[str, str]:
     """Derive a GitHub login -> Jira email map from the users roster.
 
-    Roster is keyed by email: `[users."<email>"]` with gh/helix/gitlab fields.
-    Both github.com (`gh`) and Helix (`helix`) logins point at the same email.
+    Roster is keyed by email: `[users."<email>"]` with gh/ghe/gitlab fields.
+    Both github.com (`gh`) and GitHub Enterprise (`ghe`) logins point at the same email.
     """
     out: dict[str, str] = {}
     for email, entry in users.items():
         if not isinstance(entry, dict):
             continue
-        for field in ("gh", "helix"):
+        for field in ("gh", "ghe"):
             login = entry.get(field)
             if login:
                 out[login] = email

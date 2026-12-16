@@ -11,7 +11,7 @@ def _fail(stderr: str = "boom") -> subprocess.CompletedProcess:
     return subprocess.CompletedProcess(args=[], returncode=1, stdout="", stderr=stderr)
 
 
-_URL = "git@github.helix.gsa.gov:org/repo.git"
+_URL = "git@ghe.example.invalid:org/repo.git"
 _SHA = "a" * 40
 _OLD = "b" * 40
 
@@ -22,7 +22,9 @@ def _source_checks(remote_output: str = ""):
 
 def test_dry_run_resolves_head_to_explicit_sha_refspec(mocker):
     run = mocker.patch("subprocess.run", side_effect=_source_checks())
-    result = GitMirror({"helix": _URL}).push("HEAD", "main", ["helix"], dry_run=True)[0]
+    result = GitMirror({"enterprise": _URL}).push(
+        "HEAD", "main", ["enterprise"], dry_run=True
+    )[0]
 
     assert result.ok
     assert f"{_SHA}:refs/heads/main" in result.message
@@ -40,7 +42,9 @@ def test_dry_run_resolves_head_to_explicit_sha_refspec(mocker):
 
 def test_stale_branch_is_rejected_when_not_checked_out(mocker):
     mocker.patch("subprocess.run", side_effect=[_ok(), _ok(_OLD), _ok(_SHA)])
-    result = GitMirror({"helix": _URL}).push("main", "main", ["helix"], dry_run=True)[0]
+    result = GitMirror({"enterprise": _URL}).push(
+        "main", "main", ["enterprise"], dry_run=True
+    )[0]
 
     assert not result.ok
     assert "checked-out HEAD" in result.message
@@ -89,9 +93,9 @@ def test_identical_destination_is_idempotent_success(mocker):
         "subprocess.run",
         side_effect=_source_checks(f"{_SHA}\trefs/heads/main\n"),
     )
-    result = GitMirror({"helix": _URL}).push("HEAD", "main", ["helix"], dry_run=False)[
-        0
-    ]
+    result = GitMirror({"enterprise": _URL}).push(
+        "HEAD", "main", ["enterprise"], dry_run=False
+    )[0]
 
     assert result.ok
     assert "already synchronized" in result.message
@@ -127,10 +131,10 @@ def test_allow_existing_reports_both_shas_before_apply(mocker):
             _ok("fast-forwarded"),
         ],
     )
-    result = GitMirror({"helix": _URL}).push(
+    result = GitMirror({"enterprise": _URL}).push(
         "HEAD",
         "main",
-        ["helix"],
+        ["enterprise"],
         dry_run=False,
         allow_existing=True,
     )[0]
@@ -160,7 +164,7 @@ def test_unknown_target_is_reported_without_push(mocker):
     run = mocker.patch(
         "subprocess.run", side_effect=[_ok(), _ok(_SHA), _ok(_SHA), _ok()]
     )
-    result = GitMirror({"helix": _URL}).push(
+    result = GitMirror({"enterprise": _URL}).push(
         "HEAD", "main", ["unknown"], dry_run=False
     )[0]
     assert not result.ok
@@ -170,8 +174,8 @@ def test_unknown_target_is_reported_without_push(mocker):
 
 def test_batch_mode_is_applied_to_remote_probes_and_push(mocker):
     run = mocker.patch("subprocess.run", side_effect=[*_source_checks(), _ok("pushed")])
-    GitMirror({"helix": _URL}, batch=True).push(
-        "HEAD", "main", ["helix"], dry_run=False
+    GitMirror({"enterprise": _URL}, batch=True).push(
+        "HEAD", "main", ["enterprise"], dry_run=False
     )
     remote_calls = [
         call for call in run.call_args_list if call.args[0][1] in {"ls-remote", "push"}
@@ -185,8 +189,8 @@ def test_batch_mode_is_applied_to_remote_probes_and_push(mocker):
 
 def test_invalid_destination_is_rejected_before_source_resolution(mocker):
     run = mocker.patch("subprocess.run", return_value=_fail("invalid"))
-    result = GitMirror({"helix": _URL}).push(
-        "HEAD", "-invalid", ["helix"], dry_run=True
+    result = GitMirror({"enterprise": _URL}).push(
+        "HEAD", "-invalid", ["enterprise"], dry_run=True
     )[0]
     assert not result.ok
     assert "invalid destination" in result.message

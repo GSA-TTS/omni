@@ -8,7 +8,7 @@ _ROSTER = UserRoster(
     {
         "dev.user@agency.gov": {
             "gh": "gh-login",
-            "helix": "ghes-login",
+            "ghe": "ghes-login",
             "gitlab": "gitlab-login",
         }
     }
@@ -17,7 +17,8 @@ _ROSTER = UserRoster(
 
 def test_username_for_target_per_host():
     assert (
-        _ROSTER.username_for_target("gh-helix", "dev.user@agency.gov") == "ghes-login"
+        _ROSTER.username_for_target("gh-enterprise", "dev.user@agency.gov")
+        == "ghes-login"
     )
     assert _ROSTER.username_for_target("gh-tts", "dev.user@agency.gov") == "gh-login"
     assert _ROSTER.username_for_target("gl-cg", "dev.user@agency.gov") == "gitlab-login"
@@ -32,12 +33,15 @@ def test_unmapped_email_returns_none():
 
 
 def test_reverse_lookup():
-    assert _ROSTER.email_for_username("gh-helix", "ghes-login") == "dev.user@agency.gov"
+    assert (
+        _ROSTER.email_for_username("gh-enterprise", "ghes-login")
+        == "dev.user@agency.gov"
+    )
 
 
 def test_translate_across_hosts():
-    # Helix username -> github.com username for the same person.
-    assert _ROSTER.translate("gh-helix", "gh-tts", "ghes-login") == "gh-login"
+    # GitHub Enterprise username -> github.com username for the same person.
+    assert _ROSTER.translate("gh-enterprise", "gh-tts", "ghes-login") == "gh-login"
 
 
 def test_resolve_assignee_email_maps():
@@ -61,7 +65,10 @@ def test_resolve_issue_user_keeps_current_identity_and_jira_email():
 
 
 def test_resolve_issue_user_maps_email_for_host():
-    assert _ROSTER.resolve_issue_user("gh-helix", "dev.user@agency.gov") == "ghes-login"
+    assert (
+        _ROSTER.resolve_issue_user("gh-enterprise", "dev.user@agency.gov")
+        == "ghes-login"
+    )
 
 
 def test_github_login_to_jira_email_covers_both_hosts():
@@ -73,8 +80,8 @@ def test_github_login_to_jira_email_covers_both_hosts():
 def test_team_members_resolve_email_keyed_roles_per_github_host():
     roster = UserRoster(
         {
-            "dev.user@agency.gov": {"gh": "public-login", "helix": "helix-login"},
-            "member.user@agency.gov": {"gh": "member-login", "helix": "member-helix"},
+            "dev.user@agency.gov": {"gh": "public-login", "ghe": "ghe-user"},
+            "member.user@agency.gov": {"gh": "member-login", "ghe": "member-ghe"},
         },
         {
             "engineering": {
@@ -89,9 +96,9 @@ def test_team_members_resolve_email_keyed_roles_per_github_host():
         "public-login": "maintainer",
         "member-login": "member",
     }
-    assert roster.team_members_for_target("engineering", "gh-helix") == {
-        "helix-login": "maintainer",
-        "member-helix": "member",
+    assert roster.team_members_for_target("engineering", "gh-enterprise") == {
+        "ghe-user": "maintainer",
+        "member-ghe": "member",
     }
 
 
@@ -101,9 +108,9 @@ def test_team_members_fail_closed_when_target_login_is_missing():
         {"engineering": {"members": {"dev.user@agency.gov": "member"}}},
     )
     try:
-        roster.team_members_for_target("engineering", "gh-helix")
+        roster.team_members_for_target("engineering", "gh-enterprise")
     except ValueError as exc:
-        assert "has no helix username" in str(exc)
+        assert "has no ghe username" in str(exc)
     else:
         raise AssertionError("expected a missing target-host login to fail closed")
 

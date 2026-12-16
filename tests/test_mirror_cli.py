@@ -11,14 +11,14 @@ def test_mirror_uses_inline_remote_without_project_config(mocker, tmp_path):
     push = mocker.patch.object(
         cli.GitMirror,
         "push",
-        return_value=[MirrorResult("helix", "ssh://helix/repo", True, "ok")],
+        return_value=[MirrorResult("enterprise", "ssh://enterprise/repo", True, "ok")],
     )
 
     cli.mirror(
         "HEAD",
         "review/source",
-        ["helix"],
-        ["helix=ssh://helix/repo"],
+        ["enterprise"],
+        ["enterprise=ssh://enterprise/repo"],
         tmp_path,
         None,
         True,
@@ -31,7 +31,7 @@ def test_mirror_uses_inline_remote_without_project_config(mocker, tmp_path):
     push.assert_called_once_with(
         "HEAD",
         "review/source",
-        ["helix"],
+        ["enterprise"],
         dry_run=True,
         allow_non_head=False,
         allow_existing=False,
@@ -45,7 +45,7 @@ def test_inline_remote_overrides_project_config(mocker, tmp_path):
     mocker.patch.object(
         cli,
         "load_config",
-        return_value={"mirror": {"helix": "ssh://old/repo"}},
+        return_value={"mirror": {"enterprise": "ssh://old/repo"}},
     )
     constructor = mocker.patch.object(cli, "GitMirror", autospec=True)
     constructor.return_value.push.return_value = []
@@ -54,7 +54,7 @@ def test_inline_remote_overrides_project_config(mocker, tmp_path):
         "HEAD",
         "main",
         [],
-        ["helix=ssh://new/repo"],
+        ["enterprise=ssh://new/repo"],
         tmp_path,
         config,
         True,
@@ -64,7 +64,7 @@ def test_inline_remote_overrides_project_config(mocker, tmp_path):
     )
 
     constructor.assert_called_once_with(
-        {"helix": "ssh://new/repo"}, cwd=str(tmp_path), batch=False
+        {"enterprise": "ssh://new/repo"}, cwd=str(tmp_path), batch=False
     )
 
 
@@ -97,15 +97,17 @@ def test_mirror_dry_run_exits_nonzero_on_safety_failure(mocker, tmp_path):
     mocker.patch.object(
         cli.GitMirror,
         "push",
-        return_value=[MirrorResult("helix", "ssh://helix/repo", False, "blocked")],
+        return_value=[
+            MirrorResult("enterprise", "ssh://enterprise/repo", False, "blocked")
+        ],
     )
 
     with pytest.raises(typer.Exit) as raised:
         cli.mirror(
             "HEAD",
             "main",
-            ["helix"],
-            ["helix=ssh://helix/repo"],
+            ["enterprise"],
+            ["enterprise=ssh://enterprise/repo"],
             tmp_path,
             None,
             True,

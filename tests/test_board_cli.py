@@ -50,7 +50,7 @@ def _config() -> dict:
         "jira": {"project_key": "TEST", "base_url": "https://jira.example"},
         "board": {
             "gh_tts_url": "https://boards.example/public/#TICKET#",
-            "gh_helix_url": "https://boards.example/helix/#TICKET#",
+            "gh_enterprise_url": "https://boards.example/enterprise/#TICKET#",
             "gl_cg_url": "https://boards.example/gitlab/#TICKET#",
             "jira_mod_url": "https://boards.example/jira/#TICKET#",
         },
@@ -59,7 +59,8 @@ def _config() -> dict:
 
 def test_board_writes_four_provider_boards(mocker, tmp_path, monkeypatch):
     monkeypatch.setenv("GH_TTS_REPO", "org/public")
-    monkeypatch.setenv("GH_HELIX_REPO", "org/helix")
+    monkeypatch.setenv("GH_ENTERPRISE_REPO", "org/enterprise")
+    monkeypatch.setenv("GITHUB_ENTERPRISE_HOST", "ghe.example.invalid")
     monkeypatch.setenv("GL_CG_REPO", "group/repo")
     mocker.patch.object(cli, "_load_dotenv")
     mocker.patch.object(cli, "load_config", return_value=_config())
@@ -85,11 +86,11 @@ def test_board_writes_four_provider_boards(mocker, tmp_path, monkeypatch):
     rendered = output.read_text()
     assert rendered.count("```mermaid") == 4
     assert "## GitHub.com" in rendered
-    assert "## GitHub Helix" in rendered
+    assert "## GitHub Enterprise" in rendered
     assert "## GitLab" in rendered
     assert "## Jira" in rendered
     assert "ticketBaseUrl: 'https://boards.example/public/#TICKET#'" in rendered
-    assert "ticketBaseUrl: 'https://boards.example/helix/#TICKET#'" in rendered
+    assert "ticketBaseUrl: 'https://boards.example/enterprise/#TICKET#'" in rendered
     assert "ticketBaseUrl: 'https://boards.example/gitlab/#TICKET#'" in rendered
     assert "ticketBaseUrl: 'https://boards.example/jira/#TICKET#'" in rendered
     assert "[1](https://boards.example/public/1)" in rendered
@@ -104,7 +105,8 @@ def test_board_renders_remaining_providers_and_exits_nonzero_on_failure(
     mocker, tmp_path, monkeypatch
 ):
     monkeypatch.setenv("GH_TTS_REPO", "org/public")
-    monkeypatch.setenv("GH_HELIX_REPO", "org/helix")
+    monkeypatch.setenv("GH_ENTERPRISE_REPO", "org/enterprise")
+    monkeypatch.setenv("GITHUB_ENTERPRISE_HOST", "ghe.example.invalid")
     monkeypatch.setenv("GL_CG_REPO", "group/repo")
     mocker.patch.object(cli, "_load_dotenv")
     mocker.patch.object(cli, "load_config", return_value=_config())
@@ -158,7 +160,7 @@ def test_board_limits_report_to_selected_targets(mocker, tmp_path, monkeypatch):
     rendered = output.read_text()
     assert rendered.count("```mermaid") == 1
     assert "### GitHub.com" in rendered
-    assert "GitHub Helix" not in rendered
+    assert "GitHub Enterprise" not in rendered
 
 
 def test_board_rejects_unmapped_email_without_querying_provider(
@@ -256,3 +258,30 @@ def test_board_rejects_limit_above_provider_page_size(tmp_path):
             101,
             40,
         )
+
+
+def test_board_enterprise_fails_closed_without_host(mocker, tmp_path, monkeypatch):
+    monkeypatch.setenv("GH_ENTERPRISE_REPO", "org/enterprise")
+    monkeypatch.delenv("GITHUB_ENTERPRISE_HOST", raising=False)
+    mocker.patch.object(cli, "_load_dotenv")
+    mocker.patch.object(cli, "load_config", return_value=_config())
+    adapter = mocker.patch.object(board_engine, "GitHubAdapter")
+    output = tmp_path / "board.md"
+
+    with pytest.raises(typer.Exit) as raised:
+        cli.board(
+            tmp_path / "omni-project.toml",
+            output,
+            [],
+            [],
+            "open",
+            [],
+            None,
+            ["gh-enterprise"],
+            10,
+            40,
+        )
+
+    assert raised.value.exit_code == 1
+    adapter.assert_not_called()
+    assert "set GITHUB_ENTERPRISE_HOST" in output.read_text()

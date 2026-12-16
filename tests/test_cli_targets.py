@@ -1,3 +1,6 @@
+import pytest
+import typer
+
 from harness import cli
 from harness.adapters.acli_jira import AcliJiraAdapter
 from harness.adapters.gitlab import GitLabAdapter
@@ -86,3 +89,25 @@ def test_resolve_jira_adapter_honors_project_environment_override(
     assert isinstance(adapter, AcliJiraAdapter)
     assert adapter.acli_bin == "acli"
     assert adapter.project_key == "OVERRIDE"
+
+
+def test_resolve_github_enterprise_adapter_uses_configured_host(mocker, monkeypatch):
+    monkeypatch.setenv("GITHUB_ENTERPRISE_HOST", "ghe.example.invalid")
+    monkeypatch.setenv("GH_ENTERPRISE_REPO", "org/repo")
+    mocker.patch.object(cli, "_load_dotenv")
+
+    adapter = cli._resolve_adapter("gh-enterprise")
+
+    assert adapter.host == "ghe.example.invalid"
+    assert adapter.repo == "org/repo"
+
+
+def test_resolve_github_enterprise_adapter_fails_closed_without_host(
+    mocker, monkeypatch
+):
+    monkeypatch.delenv("GITHUB_ENTERPRISE_HOST", raising=False)
+    monkeypatch.setenv("GH_ENTERPRISE_REPO", "org/repo")
+    mocker.patch.object(cli, "_load_dotenv")
+
+    with pytest.raises(typer.BadParameter, match="GITHUB_ENTERPRISE_HOST"):
+        cli._resolve_adapter("gh-enterprise")

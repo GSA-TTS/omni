@@ -1,8 +1,8 @@
 # omni-sync
 
 Unified CLI and synchronization harness across multi-tenant, FedRAMP-accredited
-Git and issue-tracking environments: GitHub.com, GitHub Enterprise Server
-(Helix), GitLab on cloud.gov, and Jira FedRAMP Moderate.
+Git and issue-tracking environments: GitHub.com, GitHub Enterprise Server,
+GitLab on cloud.gov, and Jira FedRAMP Moderate.
 
 Provider CLIs (`gh`, `glab`, `acli`) are treated as interchangeable
 transport adapters driven by a canonical issue model, avoiding an M x N
@@ -11,7 +11,7 @@ conversion matrix between provider formats.
 ## Primary Use Case: Give Agents Current Issue Context
 
 The primary workflow is generating one reviewable Markdown artifact that gives
-an agent or human current work context across GitHub.com, GitHub Helix, GitLab,
+an agent or human current work context across GitHub.com, GitHub Enterprise, GitLab,
 and Jira:
 
 ```sh
@@ -70,8 +70,10 @@ mise install
 ```
 
 This provisions `gh`, `glab`, `acli`, and the Python/`uv`
-toolchain, and sets default host env vars (`HELIX_GH_HOST`,
-`CLOUDGOV_GLAB_HOST`, `JIRA_INSTANCE_URL`, `GITHUB_PUBLIC_HOST`).
+toolchain, and sets default public host env vars (`CLOUDGOV_GLAB_HOST`,
+`JIRA_INSTANCE_URL`, `GITHUB_PUBLIC_HOST`). The GitHub Enterprise host has no
+default: set `GITHUB_ENTERPRISE_HOST` in your gitignored `.env` to use the
+`gh-enterprise` target. Commands that need it fail closed when it is unset.
 
 Install the harness and dev dependencies:
 
@@ -142,18 +144,18 @@ SSH as the Git protocol when prompted):
 # github.com
 gh auth login
 
-# GitHub Enterprise Server (Helix)
-gh auth login --hostname github.helix.gsa.gov
+# GitHub Enterprise Server
+gh auth login --hostname "$GITHUB_ENTERPRISE_HOST"
 ```
 
-> **Helix SSO login vs. username.** On `github.helix.gsa.gov` you sign in
-> through SSO using the `_gsagov`-suffixed form of your handle (e.g.
-> `<login>_gsagov`) to reach the correct SSO endpoint. That suffixed value is
-> the SAML external UID, **not** your GitHub login. Your actual GitHub login on
-> Helix (what `gh api user --jq .login` returns, and what `--assignee` expects)
-> is the un-suffixed form (`<login>`). The identity map therefore stores the
+> **GitHub Enterprise SSO login vs. username.** Some GitHub Enterprise
+> instances sign you in through SSO with a suffixed form of your handle (e.g.
+> `<login>_<suffix>`). That suffixed value is the SAML external UID, **not**
+> your GitHub login. Your actual GitHub Enterprise login (what
+> `gh api user --jq .login` returns, and what `--assignee` expects) is the
+> un-suffixed form (`<login>`). The identity map therefore stores the
 > **login**, not the SSO form, since assignments resolve against the login —
-> use the `_gsagov` value only at the SSO login prompt.
+> use the suffixed value only at the SSO login prompt.
 
 …or, if you already have SSH keys configured, authenticate the API with a token
 while keeping SSH for Git operations:
@@ -196,16 +198,17 @@ token stored by `glab auth login`.
 
 Each target repo/project is resolved from an environment variable:
 
-| Target     | System                          | Env var          |
-|------------|----------------------------------|------------------|
-| `gh-tts`   | github.com                       | `GH_TTS_REPO`    |
-| `gh-helix` | github.helix.gsa.gov (GHES)      | `GH_HELIX_REPO`  |
-| `gl-cg`    | workshop.cloud.gov (GitLab)      | `GL_CG_REPO`     |
-| `jira-mod` | FedRAMP Moderate Jira project    | `JIRA_MOD_PROJECT` |
+| Target          | System                                        | Env var              |
+|-----------------|-----------------------------------------------|----------------------|
+| `gh-tts`        | github.com                                    | `GH_TTS_REPO`        |
+| `gh-enterprise` | GitHub Enterprise (`GITHUB_ENTERPRISE_HOST`)  | `GH_ENTERPRISE_REPO` |
+| `gl-cg`         | workshop.cloud.gov (GitLab)                   | `GL_CG_REPO`         |
+| `jira-mod`      | FedRAMP Moderate Jira project                 | `JIRA_MOD_PROJECT`   |
 
 ```sh
 export GH_TTS_REPO=gsa-tts/core-repo
-export GH_HELIX_REPO=org/repo
+export GITHUB_ENTERPRISE_HOST=ghe.example.invalid
+export GH_ENTERPRISE_REPO=org/repo
 export GL_CG_REPO=group/project
 export JIRA_MOD_PROJECT=PROJ
 ```
@@ -227,7 +230,7 @@ configured by two files:
   [schema/omni-project.schema.json](schema/omni-project.schema.json) via a
   top-level `schema_version` for forward evolution.
 - **`users.toml`** — gitignored team roster (emails -> per-host usernames,
-  legacy group membership, and role-aware GitHub.com/Helix team membership).
+  legacy group membership, and role-aware GitHub.com/GitHub Enterprise team membership).
   The GitHub-login -> Jira-email developer map is derived from it. The roster
   is the local input for future GitHub team provisioning and CODEOWNERS
   generation; it does not itself make remote access changes.
@@ -254,7 +257,7 @@ right username on each host via `users.toml` (gitignored; see
 ```toml
 [users."person.one@agency.gov"]
 gh     = "gh-login-1"        # github.com (GSA-TTS)
-helix  = "ghes-login-1"      # github.helix.gsa.gov — the login, NOT the _gsagov SSO form
+ghe    = "ghe-login-1"       # GitHub Enterprise — the login, NOT an SSO-suffixed form
 gitlab = "gitlab-login-1"    # workshop.cloud.gov
 
 [groups."example-team"]
@@ -267,14 +270,14 @@ members = ["person.one@agency.gov"]
 [teams."example-engineering"]
 github_org = "GSA-TTS"
 github_team = "example-engineering"
-helix_org = "mcaas-tts"
-helix_team = "example-engineering"
+ghe_org = "example-owner"
+ghe_team = "example-engineering"
 
 [teams."example-engineering".members]
 "person.one@agency.gov" = "maintainer"
 ```
 
-So `--assignee person.one@agency.gov --to gh-helix` assigns `ghes-login-1`,
+So `--assignee person.one@agency.gov --to gh-enterprise` assigns `ghe-login-1`,
 while the same flag `--to gl-cg` assigns `gitlab-login-1`. A plain username
 passes through unchanged; an email with no mapping for that host is skipped
 with a warning rather than failing the whole command.
@@ -283,7 +286,7 @@ Group members must reference email keys declared under `[users]`. Host fields
 may be omitted or set to an empty string while a username is not yet known.
 Role-aware `[teams]` members use the same email keys, but their role leaves are
 restricted to `member` or `maintainer`. Access-management consumers must reject
-a declared GitHub.com or Helix team member that lacks that target's username;
+a declared GitHub.com or GitHub Enterprise team member that lacks that target's username;
 they must never infer a login from a display name. Existing `[groups]` entries
 remain supported for backward compatibility.
 
@@ -293,21 +296,21 @@ team roles. Do not put tokens or actual user data in source-controlled files:
 ```sh
 omni-sync init --directory . \
   --user 'person.one@agency.gov.gh="gh-login-1"' \
-  --user 'person.one@agency.gov.helix="ghes-login-1"' \
+  --user 'person.one@agency.gov.ghe="ghe-login-1"' \
   --team 'example-engineering.github_org="GSA-TTS"' \
-  --team 'example-engineering.helix_org="mcaas-tts"' \
+  --team 'example-engineering.ghe_org="example-owner"' \
   --team 'example-engineering.members={"person.one@agency.gov"="maintainer"}'
 ```
 
-> Note the Helix value is the login, not the `_gsagov` SSO handle — see the
-> Helix SSO note under Authentication.
+> Note the `ghe` value is the login, not an SSO-suffixed handle — see the
+> GitHub Enterprise SSO note under Authentication.
 
 ## Usage
 
 Create the same issue across multiple targets:
 
 ```sh
-uv run omni-sync create "Migrate core auth service" "Update the OIDC endpoints." --to gh-tts --to gh-helix --to jira-mod
+uv run omni-sync create "Migrate core auth service" "Update the OIDC endpoints." --to gh-tts --to gh-enterprise --to jira-mod
 ```
 
 Batch commands continue processing independent targets or tickets after an
@@ -315,7 +318,7 @@ item fails, but return exit code `1` if any item failed. An exit code of `0`
 therefore means the entire requested batch succeeded.
 
 Write one consolidated Markdown context file containing issues from GitHub.com,
-GitHub Helix, GitLab, and Jira:
+GitHub Enterprise, GitLab, and Jira:
 
 ```sh
 uv run omni-sync board
@@ -338,7 +341,7 @@ identities for Jira. Unmapped email identities fail closed for that provider.
 
 The report contains one Mermaid Kanban board per selected provider so each can use
 its own configured issue URL template. Set optional `[board]` values `gh_tts_url`,
-`gh_helix_url`, `gl_cg_url`, and `jira_mod_url`; omitted values are derived from
+`gh_enterprise_url`, `gl_cg_url`, and `jira_mod_url`; omitted values are derived from
 the configured host and resource. Templates use `#TICKET#` for the issue ID.
 Direct links are also included in the details table below each board.
 Repository/project values and host overrides come from
@@ -349,19 +352,19 @@ Independent provider failures are rendered in the report and produce exit code
 Diff an issue between two systems:
 
 ```sh
-uv run omni-sync diff gh-helix 4 gl-cg 88
+uv run omni-sync diff gh-enterprise 4 gl-cg 88
 ```
 
 Preview reconciliation (dry run, default):
 
 ```sh
-uv run omni-sync sync gh-helix 4 gl-cg 88 --direction left-to-right
+uv run omni-sync sync gh-enterprise 4 gl-cg 88 --direction left-to-right
 ```
 
 Apply the reconciliation:
 
 ```sh
-uv run omni-sync sync gh-helix 4 gl-cg 88 --direction left-to-right --apply
+uv run omni-sync sync gh-enterprise 4 gl-cg 88 --direction left-to-right --apply
 ```
 
 Mirror a checked-out commit into an empty remote without modifying local Git
@@ -369,8 +372,8 @@ remote configuration:
 
 ```sh
 omni-sync mirror --repository ../source \
-  --remote helix=git@github.helix.gsa.gov:org/repo.git \
-  --source-ref HEAD --destination main --to helix --dry-run
+  --remote enterprise=git@ghe.example.invalid:org/repo.git \
+  --source-ref HEAD --destination main --to enterprise --dry-run
 ```
 
 `mirror` resolves the source to an exact commit SHA, runs a local object
@@ -445,7 +448,7 @@ each issue body:
 
 ```markdown
 <!-- fed-sync-anchor: urn:fed:sync:a1b2c3d4 -->
-<!-- links: gh-tts:12 | gh-helix:4 | gl-cg:88 | jira:PROJECT-402 -->
+<!-- links: gh-tts:12 | gh-enterprise:4 | gl-cg:88 | jira:PROJECT-402 -->
 ```
 
 The diff engine strips this footer before comparing bodies so link metadata

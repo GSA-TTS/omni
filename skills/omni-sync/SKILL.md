@@ -2,7 +2,7 @@
 name: omni-sync
 description: >-
   Generate a consolidated open-issues.md file as first-class agent context
-  across GitHub.com, GitHub Enterprise Server "Helix", GitLab on cloud.gov,
+  across GitHub.com, GitHub Enterprise Server, GitLab on cloud.gov,
   and GSA FedRAMP Jira. Also covers issue create/diff/sync commands, provider
   compatibility, body modes, and known failures. Use first when an agent needs
   current authored or assigned issue context across providers.
@@ -112,9 +112,10 @@ populate the generated gitignored `.env` through an approved secret mechanism.
 | `omni-sync gh-jira sync-jira-from-github [--apply]` | Jira ← GitHub: labels, assignee, milestone-as-label, sync comment. |
 | `omni-sync gh-jira backfill-github-from-jira [--apply]` | GitHub ← Jira: assignee backfill only, fail-closed. |
 
-Targets: `gh-tts` (github.com), `gh-helix` (GHES), `gl-cg` (GitLab cloud.gov),
-`jira-mod` (FedRAMP Jira). Repos/projects come from env vars (`GH_TTS_REPO`,
-`GH_HELIX_REPO`, `GL_CG_REPO`, `JIRA_MOD_PROJECT`) or `.env`. GitLab also uses
+Targets: `gh-tts` (github.com), `gh-enterprise` (GitHub Enterprise; host from
+the required `GITHUB_ENTERPRISE_HOST`), `gl-cg` (GitLab cloud.gov), `jira-mod`
+(FedRAMP Jira). Repos/projects come from env vars (`GH_TTS_REPO`,
+`GH_ENTERPRISE_REPO`, `GL_CG_REPO`, `JIRA_MOD_PROJECT`) or `.env`. GitLab also uses
 `[gitlab].host` and `[gitlab].project` as authoritative defaults; environment
 values override them when set.
 
@@ -127,7 +128,7 @@ requested batch succeeded.
 
 `board` writes `open-issues.md` by default. The single artifact includes report
 metadata, applied filters, totals, provider failures, separate GitHub.com,
-GitHub Helix, GitLab, and Jira Mermaid Kanban blocks, and linked detail tables.
+GitHub Enterprise, GitLab, and Jira Mermaid Kanban blocks, and linked detail tables.
 Filter with repeatable `--relationship`, `--user`, `--label`, and `--target`, or
 with `--state`, `--search`, `--limit`, and `--body-limit`. Each board uses its
 provider-specific configured issue URL so ticket links resolve directly.
@@ -143,14 +144,14 @@ Run Omni independently of the source repository:
 ```sh
 # Preferred: verified standalone release binary
 /path/to/omni-sync mirror --repository /path/to/source \
-  --remote helix=git@github.helix.gsa.gov:org/repo.git \
-  --source-ref HEAD --destination main --to helix --dry-run
+  --remote enterprise=git@ghe.example.invalid:org/repo.git \
+  --source-ref HEAD --destination main --to enterprise --dry-run
 
 # Source-checkout fallback
 uv run --project /path/to/omni omni-sync mirror \
   --repository /path/to/source \
-  --remote helix=git@github.helix.gsa.gov:org/repo.git \
-  --source-ref HEAD --destination main --to helix --dry-run
+  --remote enterprise=git@ghe.example.invalid:org/repo.git \
+  --source-ref HEAD --destination main --to enterprise --dry-run
 ```
 
 Do not use `mise exec -- uv run omni-sync` from an unrelated checkout: mise can
@@ -177,8 +178,8 @@ refused by default. For an empty target, apply the reviewed dry run:
 
 ```sh
 /path/to/omni-sync mirror --repository /path/to/source \
-  --remote helix=git@github.helix.gsa.gov:org/repo.git \
-  --source-ref HEAD --destination main --to helix --apply --batch
+  --remote enterprise=git@ghe.example.invalid:org/repo.git \
+  --source-ref HEAD --destination main --to enterprise --apply --batch
 ```
 
 For a non-empty or protected target with unrelated history, push a review branch
@@ -198,8 +199,8 @@ for these inline URLs.
 ### Provider CLI compatibility and authentication
 
 - GitHub Enterprise: `gh repo view` has no portable `--hostname` flag. Use
-  `GH_HOST=github.helix.gsa.gov gh repo view org/repo` or
-  `gh api --hostname github.helix.gsa.gov repos/org/repo`.
+  `GH_HOST="$GITHUB_ENTERPRISE_HOST" gh repo view org/repo` or
+  `gh api --hostname "$GITHUB_ENTERPRISE_HOST" repos/org/repo`.
 - GitLab: use `glab api --hostname workshop.cloud.gov ...`; do not rely on
   `glab auth status` without a host because it may inspect unrelated
   `gitlab.com` configuration. Some `glab` versions do not support `api --jq`;
@@ -259,14 +260,14 @@ preserved. Label *order* never counts as a difference (sorted before compare).
 
 `--assignee` on `create` and `pr` accepts an email (the pivot field) or a
 username. Emails resolve per host through `users.toml` (gitignored):
-`--assignee person@agency.gov --to gh-helix` → that host's login,
+`--assignee person@agency.gov --to gh-enterprise` → that host's login,
 `--to gl-cg` → the GitLab login. A plain username passes through; an unmapped
 email is skipped with a warning (never fails the command).
 
-**Helix gotcha:** the SSO login handle is the `_gsagov`-suffixed SAML UID
-(`<login>_gsagov`), but the GitHub login used for `--assignee` is the
-un-suffixed `<login>`. The identity map stores the login; the `_gsagov` form
-is only for the SSO sign-in prompt.
+**GitHub Enterprise gotcha:** some instances use a suffixed SAML UID
+(`<login>_<suffix>`) as the SSO login handle, but the GitHub login used for
+`--assignee` is the un-suffixed `<login>`. The identity map stores the login;
+the suffixed form is only for the SSO sign-in prompt.
 
 ## Auth is transport-agnostic
 
@@ -282,7 +283,7 @@ back (`harness/testing/live_probe.py`, corpus in
 `harness/testing/edge_cases.py`). "OK" = body round-tripped byte-identical
 after stripping the sync anchor.
 
-| Edge case | gh (Helix) | glab (cloud.gov) | Notes |
+| Edge case | gh (GitHub Enterprise) | glab (cloud.gov) | Notes |
 |---|---|---|---|
 | headings, bold/italic/code, links, images | OK | OK | |
 | nested lists, ordered lists, task lists | OK | OK | |

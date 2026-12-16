@@ -51,7 +51,7 @@
       "additionalProperties": false,
       "properties": {
         "gh_tts_url": {"type": "string", "pattern": "^https://.+#TICKET#.*$"},
-        "gh_helix_url": {"type": "string", "pattern": "^https://.+#TICKET#.*$"},
+        "gh_enterprise_url": {"type": "string", "pattern": "^https://.+#TICKET#.*$"},
         "gl_cg_url": {"type": "string", "pattern": "^https://.+#TICKET#.*$"},
         "jira_mod_url": {"type": "string", "pattern": "^https://.+#TICKET#.*$"}
       }

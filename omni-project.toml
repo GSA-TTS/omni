@@ -36,7 +36,7 @@ gh_tts_url = "https://github.com/GSA-TTS/omni/issues/#TICKET#"
 # `gh` credential helper, SSH uses your agent/keychain.
 [mirror]
 origin = "git@github.com:GSA-TTS/omni.git"
-helix = "git@github.helix.gsa.gov:example-owner/omni.git"
+enterprise = "git@ghe.example.invalid:example-owner/omni.git"
 
 [sync]
 sync_labels     = true

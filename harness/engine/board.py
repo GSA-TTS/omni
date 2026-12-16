@@ -29,7 +29,7 @@ class IssueBoard:
 
 TARGET_RESOURCE_ENV = {
     "gh-tts": "GH_TTS_REPO",
-    "gh-helix": "GH_HELIX_REPO",
+    "gh-enterprise": "GH_ENTERPRISE_REPO",
     "gl-cg": "GL_CG_REPO",
 }
 
@@ -48,11 +48,11 @@ def collect_boards(
             os.environ.get("GITHUB_PUBLIC_HOST", "github.com"),
         ),
         (
-            "GitHub Helix",
-            "github_helix",
-            "gh-helix",
-            "gh_helix_url",
-            os.environ.get("HELIX_GH_HOST", "github.helix.gsa.gov"),
+            "GitHub Enterprise",
+            "github_enterprise",
+            "gh-enterprise",
+            "gh_enterprise_url",
+            os.environ.get("GITHUB_ENTERPRISE_HOST", "").strip(),
         ),
         (
             "GitLab",
@@ -69,6 +69,17 @@ def collect_boards(
         if target not in targets:
             continue
         ticket_url = board_urls.get(url_key)
+        if not host:
+            _failed_board(
+                boards,
+                errors,
+                name,
+                slug,
+                ticket_url or "",
+                target,
+                "set GITHUB_ENTERPRISE_HOST",
+            )
+            continue
         resource = (
             os.environ.get(TARGET_RESOURCE_ENV[target])
             or _resource_from_ticket_url(target, ticket_url)

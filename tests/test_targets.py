@@ -1,4 +1,17 @@
-from harness.targets import resolve_gitlab_target
+import pytest
+
+from harness.targets import resolve_github_enterprise_host, resolve_gitlab_target
+
+
+def test_github_enterprise_host_uses_environment():
+    env = {"GITHUB_ENTERPRISE_HOST": "ghe.example.invalid"}
+    assert resolve_github_enterprise_host(env) == "ghe.example.invalid"
+
+
+@pytest.mark.parametrize("env", [{}, {"GITHUB_ENTERPRISE_HOST": "  "}])
+def test_github_enterprise_host_fails_closed_without_default(env):
+    with pytest.raises(ValueError, match="GITHUB_ENTERPRISE_HOST"):
+        resolve_github_enterprise_host(env)
 
 
 def test_gitlab_target_uses_project_config():

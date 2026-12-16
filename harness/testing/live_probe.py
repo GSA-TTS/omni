@@ -6,7 +6,7 @@ issues. It drives the actual gh/glab/acli adapters so the results reflect real
 provider + shell behavior, which is then curated into skills/.
 
 Usage:
-    uv run python -m harness.testing.live_probe gh-helix <owner>/<repo>
+    uv run python -m harness.testing.live_probe gh-enterprise <owner>/<repo>
     uv run python -m harness.testing.live_probe gl-cg <group>/<project>
 """
 
@@ -17,11 +17,12 @@ import sys
 from harness.adapters.github import GitHubAdapter
 from harness.adapters.gitlab import GitLabAdapter
 from harness.models import CanonicalIssue, strip_anchor
+from harness.targets import resolve_github_enterprise_host
 from harness.testing.edge_cases import EDGE_CASES
 
 _BUILDERS = {
     "gh-tts": lambda repo: GitHubAdapter("github.com", repo),
-    "gh-helix": lambda repo: GitHubAdapter("github.helix.gsa.gov", repo),
+    "gh-enterprise": lambda repo: GitHubAdapter(resolve_github_enterprise_host(), repo),
     "gl-cg": lambda repo: GitLabAdapter("workshop.cloud.gov", repo),
 }
 

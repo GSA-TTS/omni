@@ -6,7 +6,7 @@ harness derives:
   * --assignee <email> -> that host's username (create / pr)
   * GitHub login -> Jira email (the gh-jira sync assignee translation)
 
-Host field names map to logical targets: gh (github.com), helix (GHES),
+Host field names map to logical targets: gh (github.com), ghe (GitHub Enterprise),
 gitlab (workshop.cloud.gov). Jira assignees use the email key directly.
 """
 
@@ -20,7 +20,7 @@ from harness.resources import resource_text
 # Logical target name -> the per-user field holding that host's username.
 TARGET_FIELD = {
     "gh-tts": "gh",
-    "gh-helix": "helix",
+    "gh-enterprise": "ghe",
     "gl-cg": "gitlab",
 }
 
@@ -32,7 +32,7 @@ class UserRoster:
     """Email-pivoted lookups over the users roster."""
 
     def __init__(self, users: dict[str, dict], teams: dict[str, dict] | None = None):
-        # users["email"] = {gh, helix, gitlab}; lower-case the email keys.
+        # users["email"] = {gh, ghe, gitlab}; lower-case the email keys.
         self._by_email = {email.lower(): entry for email, entry in users.items()}
         self._teams = {slug: entry for slug, entry in (teams or {}).items()}
 
@@ -46,7 +46,7 @@ class UserRoster:
         return cls(data.get("users", {}), data.get("teams", {}))
 
     def username_for_target(self, target: str, email: str) -> str | None:
-        """Username for an email on a logical target (gh-tts/gh-helix/gl-cg)."""
+        """Username for an email on a logical target (gh-tts/gh-enterprise/gl-cg)."""
         field = TARGET_FIELD.get(target)
         if not field:
             return None
@@ -88,13 +88,13 @@ class UserRoster:
         return self.resolve_assignee(target, value)
 
     def github_login_to_jira_email(self) -> dict[str, str]:
-        """Map every known GitHub login (github.com or Helix) -> Jira email.
+        """Map every known GitHub login (github.com or GitHub Enterprise) -> Jira email.
 
         Used by the gh-jira sync to translate a GitHub assignee to a Jira user.
         """
         out: dict[str, str] = {}
         for email, entry in self._by_email.items():
-            for field in ("gh", "helix"):
+            for field in ("gh", "ghe"):
                 login = entry.get(field)
                 if login:
                     out[login.lower()] = email
@@ -104,14 +104,14 @@ class UserRoster:
         """Resolve one declared team to target-host login -> role.
 
         The roster's email remains the canonical identity. Access-management
-        callers must not guess a GitHub.com or Helix login when one is missing;
+        callers must not guess a GitHub.com or GitHub Enterprise login when one is missing;
         this fails closed instead.
         """
         entry = self._teams.get(team)
         if entry is None:
             raise KeyError(f"unknown team: {team}")
         field = TARGET_FIELD.get(target)
-        if field not in {"gh", "helix"}:
+        if field not in {"gh", "ghe"}:
             raise ValueError(f"team membership is unsupported for target: {target}")
         resolved: dict[str, str] = {}
         for email, role in entry["members"].items():
@@ -122,6 +122,10 @@ class UserRoster:
                 )
             resolved[username] = role
         return resolved
+
+    def teams(self) -> dict[str, dict]:
+        """Return the validated role-aware team declarations."""
+        return self._teams.copy()
 
 
 def _validate_users(data: dict, source: Path | None) -> None:

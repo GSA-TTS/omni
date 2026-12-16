@@ -18,7 +18,7 @@ class TestGitHubAdapter:
         mocker.patch(
             "subprocess.run", return_value=_mock_completed(json.dumps(gh_issue_json))
         )
-        adapter = GitHubAdapter("github.helix.gsa.gov", "org/repo")
+        adapter = GitHubAdapter("ghe.example.invalid", "org/repo")
         issue = adapter.get_issue("12")
 
         assert issue.title == "Migrate core auth service"
@@ -39,19 +39,19 @@ class TestGitHubAdapter:
         run_mock = mocker.patch(
             "subprocess.run",
             return_value=_mock_completed(
-                "https://github.helix.gsa.gov/org/repo/issues/4\n"
+                "https://ghe.example.invalid/org/repo/issues/4\n"
             ),
         )
-        adapter = GitHubAdapter("github.helix.gsa.gov", "org/repo")
+        adapter = GitHubAdapter("ghe.example.invalid", "org/repo")
         from harness.models import CanonicalIssue
 
         result = adapter.create_issue(
             CanonicalIssue.create_new(title="T", body_markdown="B")
         )
 
-        assert result == "https://github.helix.gsa.gov/org/repo/issues/4"
+        assert result == "https://ghe.example.invalid/org/repo/issues/4"
         called_env = run_mock.call_args.kwargs["env"]
-        assert called_env["GH_HOST"] == "github.helix.gsa.gov"
+        assert called_env["GH_HOST"] == "ghe.example.invalid"
 
     def test_cli_failure_raises_adapter_error(self, mocker):
         mocker.patch(

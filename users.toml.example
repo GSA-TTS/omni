@@ -11,18 +11,19 @@
 # Omit a field a person doesn't have, or use an empty string as a placeholder
 # while the username is unknown. Keep this file OUT of the repo.
 #
-# Helix note: store the GitHub LOGIN (what --assignee / `gh api user` use),
-# NOT the SSO handle. You sign in via SSO as "<login>_gsagov" (SAML external
-# UID) but your login omits the suffix. See README Authentication.
+# GitHub Enterprise note: store the GitHub LOGIN (what --assignee /
+# `gh api user` use), NOT an SSO handle. Some Enterprise instances sign you in
+# with a suffixed SAML external UID; your login omits the suffix. See README
+# Authentication.
 
 [users."person.one@agency.gov"]
 gh     = "gh-login-1"        # github.com (GSA-TTS)
-helix  = "ghes-login-1"      # github.helix.gsa.gov
+ghe    = "ghe-login-1"       # GitHub Enterprise (GITHUB_ENTERPRISE_HOST)
 gitlab = "gitlab-login-1"    # workshop.cloud.gov
 
 [users."person.two@agency.gov"]
 gh     = "gh-login-2"
-helix  = "ghes-login-2"
+ghe    = "ghe-login-2"
 gitlab = "gitlab-login-2"
 
 [groups."example-team"]
@@ -33,14 +34,14 @@ members = [
   "person.two@agency.gov",
 ]
 
-# Role-aware teams are the canonical source for future GitHub.com and Helix
-# access-management exports. Email remains the stable identity key; roles are
-# restricted to member or maintainer.
+# Role-aware teams are the canonical source for future GitHub.com and GitHub
+# Enterprise access-management exports. Email remains the stable identity key;
+# roles are restricted to member or maintainer.
 [teams."example-engineering"]
 github_org = "example-org"
 github_team = "example-engineering"
-helix_org = "example-owner"
-helix_team = "example-engineering"
+ghe_org = "example-owner"
+ghe_team = "example-engineering"
 
 [teams."example-engineering".members]
 "person.one@agency.gov" = "maintainer"
