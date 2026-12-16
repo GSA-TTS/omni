@@ -19,7 +19,6 @@ def export_access_vars(
     """Render host-specific team maps from the role-aware roster."""
     teams = roster.teams()
     github_com_teams: dict[str, dict] = {}
-    ghe_teams: dict[str, dict] = {}
     for slug, team in teams.items():
         if team.get("github_team"):
             github_com_teams[slug] = {
@@ -27,16 +26,9 @@ def export_access_vars(
                 "members": roster.team_members_for_target(slug, "gh-tts"),
             }
         if team.get("ghe_team"):
-            ghe_teams[slug] = {
-                "name": team["ghe_team"],
-                "members": roster.team_members_for_target(slug, "gh-enterprise"),
-            }
-    if ghe_teams and (
-        not ghe_api_base_url or not ghe_api_base_url.startswith("https://")
-    ):
-        raise ValueError(
-            "GITHUB_ENTERPRISE_API_BASE_URL must be an HTTPS URL when exporting GitHub Enterprise teams"
-        )
+            raise ValueError(
+                "Enterprise teams are prohibited; use harness.access_parity"
+            )
     return {
         "github_com": {
             "enabled": bool(github_com_teams),
@@ -44,10 +36,10 @@ def export_access_vars(
             "teams": github_com_teams,
         },
         "github_enterprise": {
-            "enabled": bool(ghe_teams),
+            "enabled": False,
             "organization": ghe_org,
             "api_base_url": ghe_api_base_url or "",
-            "teams": ghe_teams,
+            "teams": {},
         },
     }
 
