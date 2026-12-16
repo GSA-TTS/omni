@@ -37,7 +37,7 @@ from harness.engine.reconciler import reconcile
 from harness.identity import UserRoster
 from harness.models import CanonicalIssue, IssueQuery
 from harness.resources import resource_text
-from harness.targets import resolve_gitlab_target
+from harness.targets import resolve_github_enterprise_host, resolve_gitlab_target
 from harness.workspace import (
     LOCAL_ONLY,
     config_path,
@@ -95,7 +95,7 @@ def _resolve_assignees(
 def _email_to_login_map(cfg: dict, workspace: Path | None = None) -> dict[str, str]:
     """Jira email -> GitHub login, derived from the users.toml roster.
 
-    Prefers github.com logins, falling back to Helix. Used by the
+    Prefers github.com logins, falling back to GitHub Enterprise. Used by the
     Jira -> GitHub assignee backfill.
     """
     roster = UserRoster.load(config_path("users.toml", workspace))
@@ -131,8 +131,12 @@ def _github_com(repo: str) -> GitHubAdapter:
     return GitHubAdapter(os.environ.get("GITHUB_PUBLIC_HOST", "github.com"), repo)
 
 
-def _github_helix(repo: str) -> GitHubAdapter:
-    return GitHubAdapter(os.environ.get("HELIX_GH_HOST", "github.helix.gsa.gov"), repo)
+def _github_enterprise(repo: str) -> GitHubAdapter:
+    try:
+        host = resolve_github_enterprise_host()
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc)) from exc
+    return GitHubAdapter(host, repo)
 
 
 def _gitlab_cloudgov(repo: str) -> GitLabAdapter:
@@ -143,7 +147,7 @@ def _gitlab_cloudgov(repo: str) -> GitLabAdapter:
 
 _ADAPTER_BUILDERS = {
     "gh-tts": _github_com,
-    "gh-helix": _github_helix,
+    "gh-enterprise": _github_enterprise,
     "gl-cg": _gitlab_cloudgov,
 }
 
@@ -151,7 +155,7 @@ _ADAPTER_BUILDERS = {
 # file; kept as env-driven overrides here to stay dependency-free.
 _TARGET_RESOURCE_ENV = {
     "gh-tts": "GH_TTS_REPO",
-    "gh-helix": "GH_HELIX_REPO",
+    "gh-enterprise": "GH_ENTERPRISE_REPO",
     "gl-cg": "GL_CG_REPO",
     "jira-mod": "JIRA_MOD_PROJECT",
 }
@@ -189,7 +193,7 @@ def create(
     title: str,
     body: str,
     to: list[str] = typer.Option(
-        ..., "--to", help="Target systems: gh-tts, gh-helix, gl-cg, jira-mod"
+        ..., "--to", help="Target systems: gh-tts, gh-enterprise, gl-cg, jira-mod"
     ),
     assignee: list[str] = typer.Option(
         None,
@@ -380,7 +384,7 @@ def board(
     relationships = tuple(relationship or ("authored", "assigned"))
     users = tuple(user or ("@me",))
     labels = tuple(label or ())
-    selected_targets = tuple(target or ("gh-tts", "gh-helix", "gl-cg", "jira-mod"))
+    selected_targets = tuple(target or ("gh-tts", "gh-enterprise", "gl-cg", "jira-mod"))
     invalid_relationships = sorted(set(relationships) - {"authored", "assigned"})
     invalid_targets = sorted(set(selected_targets) - set(_TARGET_RESOURCE_ENV))
     if invalid_relationships:
@@ -717,18 +721,24 @@ def doctor(
     check("glab installed", glab_ok)
     check("acli installed", acli_ok)
 
-    # --- gh auth (github.com + Helix) ---
+    # --- gh auth (github.com + GitHub Enterprise) ---
     if gh_ok:
         public_host = os.environ.get("GITHUB_PUBLIC_HOST", "github.com")
-        helix_host = os.environ.get("HELIX_GH_HOST", "github.helix.gsa.gov")
         rc, _ = run_quiet(["gh", "auth", "status", "--hostname", public_host])
         check(f"gh authenticated ({public_host})", rc == 0)
-        rc, _ = run_quiet(["gh", "auth", "status", "--hostname", helix_host])
-        check(
-            f"gh authenticated ({helix_host})",
-            rc == 0,
-            "" if rc == 0 else "run: gh auth login --hostname " + helix_host,
-        )
+        enterprise_host = os.environ.get("GITHUB_ENTERPRISE_HOST", "").strip()
+        if enterprise_host:
+            rc, _ = run_quiet(["gh", "auth", "status", "--hostname", enterprise_host])
+            check(
+                f"gh authenticated ({enterprise_host})",
+                rc == 0,
+                "" if rc == 0 else "run: gh auth login --hostname " + enterprise_host,
+            )
+        else:
+            typer.echo(
+                "[SKIP] gh authenticated (GitHub Enterprise) — "
+                "set GITHUB_ENTERPRISE_HOST to check"
+            )
 
     # --- glab auth ---
     if glab_ok:
@@ -809,7 +819,9 @@ def pr(
         ..., "--head", help="Source branch containing the changes"
     ),
     body: str = typer.Option("", "--body", help="PR/MR description"),
-    to: list[str] = typer.Option(..., "--to", help="Targets: gh-tts, gh-helix, gl-cg"),
+    to: list[str] = typer.Option(
+        ..., "--to", help="Targets: gh-tts, gh-enterprise, gl-cg"
+    ),
     draft: bool = typer.Option(False, "--draft", help="Open as a draft"),
     assignee: list[str] = typer.Option(
         None,
@@ -854,11 +866,13 @@ def preflight(
     cfg = load_config(config)
     results = []
 
-    helix = os.environ.get("GH_HELIX_REPO")
-    if helix:
-        results.append(
-            check_github(os.environ.get("HELIX_GH_HOST", "github.helix.gsa.gov"), helix)
-        )
+    enterprise_repo = os.environ.get("GH_ENTERPRISE_REPO")
+    if enterprise_repo:
+        try:
+            enterprise_host = resolve_github_enterprise_host()
+        except ValueError as exc:
+            raise typer.BadParameter(str(exc)) from exc
+        results.append(check_github(enterprise_host, enterprise_repo))
     tts = os.environ.get("GH_TTS_REPO")
     if tts:
         results.append(

@@ -2,7 +2,7 @@
 
 Curated from the live edge-case probe (2026-10-07,
 `harness/testing/live_probe.py` over `harness/testing/edge_cases.py`) against
-`gh` on github.helix.gsa.gov and `glab` on workshop.cloud.gov. Each entry is a
+`gh` on a GitHub Enterprise Server host and `glab` on workshop.cloud.gov. Each entry is a
 real, reproduced behavior — treat these as the ground truth over any assumption.
 
 ---

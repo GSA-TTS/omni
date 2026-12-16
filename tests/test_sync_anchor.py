@@ -5,7 +5,7 @@ def test_strip_anchor_removes_footer_only():
     body = (
         "### Summary\nUpdate the OIDC endpoints.\n\n"
         "<!-- fed-sync-anchor: urn:fed:sync:a1b2c3d4 -->\n"
-        "<!-- links: gh-tts:12 | gh-helix:4 | gl-cg:88 | jira:PROJECT-402 -->"
+        "<!-- links: gh-tts:12 | gh-enterprise:4 | gl-cg:88 | jira:PROJECT-402 -->"
     )
     cleaned = strip_anchor(body)
     assert cleaned == "### Summary\nUpdate the OIDC endpoints."
@@ -59,8 +59,8 @@ def test_cross_target_update_does_not_duplicate_anchor():
     once = issue.body_with_anchor()
 
     issue.body_markdown = once  # simulate re-fetching the issue with footer attached
-    issue.sync_metadata = {"gl-cg": "88", "gh-helix": "4"}
+    issue.sync_metadata = {"gl-cg": "88", "gh-enterprise": "4"}
     twice = issue.body_with_anchor()
 
     assert twice.count("fed-sync-anchor") == 1
-    assert "gh-helix:4" in twice
+    assert "gh-enterprise:4" in twice

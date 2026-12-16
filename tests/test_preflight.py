@@ -1,5 +1,8 @@
 import json
 
+import pytest
+import typer
+
 from harness import cli
 from harness.engine.preflight import check_github, check_gitlab, check_jira
 
@@ -135,3 +138,18 @@ def test_preflight_uses_gitlab_project_config(mocker, monkeypatch, tmp_path):
     cli.preflight(tmp_path / "omni-project.toml")
 
     check.assert_called_once_with("gitlab.example", "group/project")
+
+
+def test_preflight_fails_closed_for_enterprise_repo_without_host(
+    mocker, monkeypatch, tmp_path
+):
+    monkeypatch.setenv("GH_ENTERPRISE_REPO", "org/repo")
+    monkeypatch.delenv("GITHUB_ENTERPRISE_HOST", raising=False)
+    mocker.patch.object(cli, "_load_dotenv")
+    mocker.patch.object(cli, "load_config", return_value={"jira": {}})
+    check = mocker.patch.object(cli, "check_github")
+
+    with pytest.raises(typer.BadParameter, match="GITHUB_ENTERPRISE_HOST"):
+        cli.preflight(tmp_path / "omni-project.toml")
+
+    check.assert_not_called()

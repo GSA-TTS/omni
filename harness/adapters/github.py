@@ -1,5 +1,5 @@
 """Adapter wrapping the `gh` CLI, supporting both github.com and GitHub
-Enterprise Server (e.g. github.helix.gsa.gov) via the GH_HOST env var.
+Enterprise Server (configured by GITHUB_ENTERPRISE_HOST) via the GH_HOST env var.
 """
 
 from __future__ import annotations

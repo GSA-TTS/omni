@@ -66,7 +66,7 @@ def test_build_users_toml_supports_role_aware_team_membership_map():
     rendered = build_users_toml(
         [
             'person@agency.gov.gh="public-login"',
-            'person@agency.gov.helix="helix-login"',
+            'person@agency.gov.ghe="ghe-user"',
         ],
         [],
         [

@@ -23,9 +23,9 @@
             "type": "string",
             "description": "github.com login, or an empty placeholder when unknown."
           },
-          "helix": {
+          "ghe": {
             "type": "string",
-            "description": "github.helix.gsa.gov LOGIN (not the _gsagov SSO handle), or an empty placeholder when unknown."
+            "description": "GitHub Enterprise LOGIN (not an SSO-suffixed handle), or an empty placeholder when unknown."
           },
           "gitlab": {
             "type": "string",
@@ -83,8 +83,8 @@
         "properties": {
           "github_org": {"type": "string", "minLength": 1},
           "github_team": {"type": "string", "pattern": "^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$"},
-          "helix_org": {"type": "string", "minLength": 1},
-          "helix_team": {"type": "string", "pattern": "^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$"},
+          "ghe_org": {"type": "string", "minLength": 1},
+          "ghe_team": {"type": "string", "pattern": "^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$"},
           "members": {
             "type": "object",
             "description": "GSA email key -> GitHub team role.",

@@ -21,7 +21,7 @@ def test_roster_assets_are_available_as_runtime_resources():
 
 def test_valid_roster_passes():
     data = tomllib.loads(
-        '[users."a@agency.gov"]\ngh = "a"\nhelix = "a_h"\ngitlab = "a_gl"\n'
+        '[users."a@agency.gov"]\ngh = "a"\nghe = "a_h"\ngitlab = "a_gl"\n'
     )
     _validate_users(data, _EXAMPLE)  # must not exit
 
@@ -39,7 +39,7 @@ def test_non_string_username_rejected():
 
 
 def test_empty_username_placeholder_allowed():
-    data = tomllib.loads('[users."a@agency.gov"]\ngh = "a"\nhelix = ""\n')
+    data = tomllib.loads('[users."a@agency.gov"]\ngh = "a"\nghe = ""\n')
     _validate_users(data, _EXAMPLE)
 
 
@@ -69,7 +69,7 @@ def test_group_with_unknown_member_rejected():
 
 def test_role_aware_team_with_known_members_passes():
     data = tomllib.loads(
-        '[users."a@agency.gov"]\ngh = "a"\nhelix = "a_h"\n'
+        '[users."a@agency.gov"]\ngh = "a"\nghe = "a_h"\n'
         '[teams."engineering"]\ngithub_org = "example-org"\ngithub_team = "engineering"\n'
         '[teams."engineering".members]\n"a@agency.gov" = "maintainer"\n'
     )

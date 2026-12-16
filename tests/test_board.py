@@ -394,7 +394,10 @@ def test_renderer_creates_separate_boards_with_direct_links_and_safe_text():
             (issue,),
         ),
         IssueBoard(
-            "GitHub Helix", "github_helix", "https://helix/o/r/issues/#TICKET#", ()
+            "GitHub Enterprise",
+            "github_enterprise",
+            "https://ghe.example.invalid/o/r/issues/#TICKET#",
+            (),
         ),
         IssueBoard(
             "GitLab", "gitlab", "https://gl/o/r/-/issues/#TICKET#", (), "unavailable"
