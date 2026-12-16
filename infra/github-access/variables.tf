@@ -27,11 +27,16 @@ variable "github_com" {
 }
 
 variable "github_enterprise" {
-  description = "GitHub Enterprise organization, API endpoint, and declared team access to manage."
+  description = "GitHub Enterprise direct repository-user access; teams are prohibited."
   type = object({
     enabled      = bool
     organization = string
     api_base_url = string
+    repository_users = optional(map(object({
+      repository = string
+      username   = string
+      permission = string
+    })), {})
     teams = map(object({
       name        = string
       description = optional(string, "Managed by OpenTofu")
@@ -49,11 +54,10 @@ variable "github_enterprise" {
   }
 
   validation {
-    condition = alltrue(flatten([
-      for team in values(var.github_enterprise.teams) : [
-        for role in values(team.members) : contains(["member", "maintainer"], role)
-      ]
-    ]))
-    error_message = "GitHub Enterprise team member roles must be member or maintainer."
+    condition = length(var.github_enterprise.teams) == 0 && alltrue([
+      for grant in values(var.github_enterprise.repository_users) :
+      contains(["pull", "triage", "push", "maintain"], grant.permission)
+    ])
+    error_message = "Enterprise teams and administrative/custom repository roles are prohibited."
   }
 }

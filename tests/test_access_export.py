@@ -17,18 +17,10 @@ def test_export_separates_github_com_and_enterprise_usernames_and_roles():
             }
         },
     )
-    rendered = export_access_vars(
-        roster,
-        "GSA-TTS",
-        "example-owner",
-        "https://ghe.example.invalid/api/v3/",
-    )
-    assert rendered["github_com"]["teams"]["engineering"]["members"] == {
-        "public-user": "maintainer"
-    }
-    assert rendered["github_enterprise"]["teams"]["engineering"]["members"] == {
-        "ghe-user": "maintainer"
-    }
+    with pytest.raises(ValueError, match="Enterprise teams are prohibited"):
+        export_access_vars(
+            roster, "GSA-TTS", "example-owner", "https://ghe.example.invalid/api/v3/"
+        )
 
 
 def test_export_requires_only_the_login_for_each_declared_host():
@@ -62,7 +54,7 @@ def test_export_fails_closed_when_a_declared_host_login_is_missing():
             }
         },
     )
-    with pytest.raises(ValueError, match="has no ghe username"):
+    with pytest.raises(ValueError, match="Enterprise teams are prohibited"):
         export_access_vars(
             roster,
             "GSA-TTS",
@@ -81,5 +73,5 @@ def test_export_fails_closed_when_a_declared_enterprise_team_has_no_endpoint():
             }
         },
     )
-    with pytest.raises(ValueError, match="GITHUB_ENTERPRISE_API_BASE_URL"):
+    with pytest.raises(ValueError, match="Enterprise teams are prohibited"):
         export_access_vars(roster, "GSA-TTS", "example-owner", None)
