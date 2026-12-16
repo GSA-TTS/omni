@@ -123,6 +123,10 @@ class UserRoster:
             resolved[username] = role
         return resolved
 
+    def teams(self) -> dict[str, dict]:
+        """Return the validated role-aware team declarations."""
+        return self._teams.copy()
+
 
 def _validate_users(data: dict, source: Path | None) -> None:
     """Validate users.toml against schema/users.schema.json if jsonschema is present.
