@@ -1,6 +1,5 @@
 locals {
-  github_com_teams        = var.github_com.enabled ? var.github_com.teams : {}
-  github_enterprise_teams = var.github_enterprise.enabled ? var.github_enterprise.teams : {}
+  github_com_teams = var.github_com.enabled ? var.github_com.teams : {}
 
   github_com_memberships = {
     for membership in flatten([
@@ -15,18 +14,6 @@ locals {
     ]) : membership.key => membership
   }
 
-  github_enterprise_memberships = {
-    for membership in flatten([
-      for team_key, team in local.github_enterprise_teams : [
-        for username, role in team.members : {
-          key      = "${team_key}:${username}"
-          team_key = team_key
-          username = username
-          role     = role
-        }
-      ]
-    ]) : membership.key => membership
-  }
 }
 
 resource "github_team" "github_com" {
@@ -45,18 +32,10 @@ resource "github_team_membership" "github_com" {
   role     = each.value.role
 }
 
-resource "github_team" "github_enterprise" {
-  provider    = github.github_enterprise
-  for_each    = local.github_enterprise_teams
-  name        = each.value.name
-  description = each.value.description
-  privacy     = each.value.privacy
-}
-
-resource "github_team_membership" "github_enterprise" {
-  provider = github.github_enterprise
-  for_each = local.github_enterprise_memberships
-  team_id  = github_team.github_enterprise[each.value.team_key].id
-  username = each.value.username
-  role     = each.value.role
+resource "github_repository_collaborator" "github_enterprise" {
+  provider   = github.github_enterprise
+  for_each   = var.github_enterprise.enabled ? var.github_enterprise.repository_users : {}
+  repository = each.value.repository
+  username   = each.value.username
+  permission = each.value.permission
 }

@@ -26,3 +26,11 @@ run = "tofu -chdir=infra/github-access validate"
 [tasks.tofu-plan]
 description = "Create a non-applying access-management plan for every enabled host"
 run = "tofu -chdir=infra/github-access plan"
+
+[tasks.access-inventory]
+description = "Read explicitly selected GitHub.com teams into a private inventory (pass --scope and --inventory)"
+run = "uv run python -m harness.access_parity"
+
+[tasks.access-export]
+description = "Export approved direct Enterprise grants (pass --scope, --inventory, --users and --output)"
+run = "uv run python -m harness.access_parity"
