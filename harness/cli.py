@@ -34,6 +34,7 @@ from harness.engine.gh_jira_sync import (
 from harness.engine.mirror import GitMirror
 from harness.engine.preflight import check_github, check_gitlab, check_jira
 from harness.engine.reconciler import reconcile
+from harness.engine.restructure import apply_plan, plan_epic_to_story
 from harness.identity import UserRoster
 from harness.models import CanonicalIssue, IssueQuery
 from harness.resources import resource_text
@@ -660,6 +661,66 @@ def backfill_github_from_jira_cmd(
         typer.echo("\n(dry run - no changes written; use --apply to backfill)")
     if any_fail:
         raise typer.Exit(code=1)
+
+
+jira_cmds = typer.Typer(help="Jira hierarchy restructuring that acli cannot perform.")
+app.add_typer(jira_cmds, name="jira")
+
+
+@jira_cmds.command("epic-to-story")
+def epic_to_story_cmd(
+    epic: str = typer.Argument(..., help="Epic key to convert, e.g. FPDF-625"),
+    parent: str = typer.Option(
+        ..., "--parent", help="Epic that becomes the new Story's parent, e.g. FPDF-261"
+    ),
+    config: Path | None = typer.Option(
+        None, "--config", help="Path to omni-project.toml"
+    ),
+    dry_run: bool = typer.Option(
+        True, "--dry-run/--apply", help="Preview (default) or write"
+    ),
+) -> None:
+    """Convert an Epic to a Story under PARENT and its children to Sub-tasks.
+
+    Uses the Jira bulk move API (acli cannot change hierarchy level). Fails
+    closed on nested sub-tasks, non-Epic inputs, or cross-project keys, and
+    re-reads Jira after --apply to verify. Never touches descriptions.
+    """
+    config = _runtime_config(config)
+    _load_dotenv(config.parent / ".env")
+    cfg = load_config(config)
+    base_url = cfg.get("jira", {}).get("base_url") or os.environ.get(
+        "JIRA_INSTANCE_URL"
+    )
+    email = os.environ.get("JIRA_EMAIL")
+    token = os.environ.get("JIRA_API_TOKEN")
+    if not base_url or not email or not token:
+        raise AdapterError("Jira restructure requires URL, email, and API token")
+    if not base_url.lower().startswith("https://"):
+        raise AdapterError("Jira restructure requires an https base URL")
+    project = os.environ.get("JIRA_MOD_PROJECT") or cfg["jira"]["project_key"]
+    try:
+        jira = JiraRestHierarchyAdapter(base_url, email, token, project)
+        plan = plan_epic_to_story(jira, epic.upper(), parent.upper())
+        for step in plan.steps:
+            typer.echo(f"plan: {step.description}: {', '.join(step.issue_keys)}")
+        for problem in plan.problems:
+            typer.echo(f"BLOCKED: {problem}", err=True)
+        if not plan.ok:
+            raise typer.Exit(code=1)
+        if dry_run:
+            typer.echo("\n(dry run - no changes written; use --apply to convert)")
+            return
+        result = apply_plan(jira, plan)
+    except AdapterError as exc:
+        typer.echo(f"FAILED: {exc}", err=True)
+        raise typer.Exit(code=1) from None
+    for message in result.messages:
+        typer.echo(message)
+    if not (result.applied and result.verified):
+        typer.echo("Conversion incomplete or unverified; reread Jira.", err=True)
+        raise typer.Exit(code=1)
+    typer.echo("Converted and verified.")
 
 
 @app.command()
