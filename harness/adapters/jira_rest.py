@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import base64
 import json
+import time
 import urllib.error
 import urllib.request
-from dataclasses import replace
+from collections.abc import Callable
+from dataclasses import dataclass, replace
 from urllib.parse import quote
 
 from harness.adapters.acli_jira import build_jql, issues_from_search
@@ -14,6 +16,30 @@ from harness.adapters.base import AdapterError
 from harness.models import IssueQuery, OpenIssue
 
 _MAX_PAGE_SIZE = 100
+_HIERARCHY_FIELDS = ["issuetype", "parent", "project", "subtasks", "status"]
+_TERMINAL_TASK_STATES = {"COMPLETE", "FAILED", "CANCELLED", "DEAD"}
+
+
+@dataclass(frozen=True)
+class IssueTypeInfo:
+    id: str
+    name: str
+    hierarchy_level: int
+    is_subtask: bool
+
+
+@dataclass(frozen=True)
+class IssueHierarchy:
+    """Hierarchy-relevant facts about one Jira issue (never its description)."""
+
+    key: str
+    project_key: str
+    type_id: str
+    type_name: str
+    hierarchy_level: int
+    is_subtask: bool
+    parent_key: str | None
+    subtask_keys: tuple[str, ...]
 
 
 class JiraRestBoardAdapter:
@@ -127,3 +153,101 @@ class JiraRestHierarchyAdapter(JiraRestBoardAdapter):
             f"/rest/api/3/issue/{quote(issue_id, safe='')}",
             {"fields": {"parent": {"key": parent_key}}},
         )
+
+    def describe(self, issue_id: str) -> IssueHierarchy:
+        data = self._request(
+            "GET",
+            f"/rest/api/3/issue/{quote(issue_id, safe='')}"
+            f"?fields={','.join(_HIERARCHY_FIELDS)}",
+        )
+        return _to_hierarchy(data)
+
+    def children(self, parent_key: str) -> list[IssueHierarchy]:
+        """List direct children via `parent = KEY`, following pagination."""
+        payload = {
+            "jql": f"parent = {parent_key} ORDER BY key ASC",
+            "fields": _HIERARCHY_FIELDS,
+            "maxResults": _MAX_PAGE_SIZE,
+        }
+        results: list[IssueHierarchy] = []
+        while True:
+            page = self._request("POST", "/rest/api/3/search/jql", payload)
+            results.extend(_to_hierarchy(item) for item in page.get("issues", []))
+            token = page.get("nextPageToken")
+            if not isinstance(token, str) or not token or not page.get("issues"):
+                return results
+            payload = {**payload, "nextPageToken": token}
+
+    def issue_types(self) -> list[IssueTypeInfo]:
+        data = self._request("GET", f"/rest/api/3/project/{quote(self.project_key)}")
+        return [
+            IssueTypeInfo(
+                id=str(t.get("id", "")),
+                name=str(t.get("name", "")),
+                hierarchy_level=int(t.get("hierarchyLevel", 0)),
+                is_subtask=bool(t.get("subtask")),
+            )
+            for t in data.get("issueTypes", [])
+        ]
+
+    def bulk_move(self, issue_keys: list[str], *, type_id: str, parent_key: str) -> str:
+        """Submit one bulk move to a single type and parent; return the task id.
+
+        The bulk move API is the only supported way to change an issue's
+        hierarchy level (for example Epic to Story, or Story to Sub-task).
+        """
+        target = f"{self.project_key},{type_id},{parent_key}"
+        data = self._request(
+            "POST",
+            "/rest/api/3/bulk/issues/move",
+            {
+                "sendBulkNotification": False,
+                "targetToSourcesMapping": {
+                    target: {
+                        "issueIdsOrKeys": issue_keys,
+                        "inferFieldDefaults": True,
+                        "inferStatusDefaults": True,
+                        "inferSubtaskTypeDefault": True,
+                    }
+                },
+            },
+        )
+        task_id = data.get("taskId")
+        if not task_id:
+            raise AdapterError("Jira bulk move did not return a task id")
+        return str(task_id)
+
+    def wait_for_task(
+        self,
+        task_id: str,
+        *,
+        timeout: float = 300.0,
+        interval: float = 2.0,
+        sleep: Callable[[float], None] = time.sleep,
+    ) -> str:
+        """Poll a bulk task until terminal and return its final status."""
+        waited = 0.0
+        while True:
+            data = self._request("GET", f"/rest/api/3/bulk/queue/{quote(task_id)}")
+            status = str(data.get("status", ""))
+            if status in _TERMINAL_TASK_STATES:
+                return status
+            if waited >= timeout:
+                raise AdapterError("Jira bulk move task did not finish in time")
+            sleep(interval)
+            waited += interval
+
+
+def _to_hierarchy(item: dict) -> IssueHierarchy:
+    fields = item.get("fields") or {}
+    issue_type = fields.get("issuetype") or {}
+    return IssueHierarchy(
+        key=str(item.get("key") or ""),
+        project_key=str((fields.get("project") or {}).get("key") or ""),
+        type_id=str(issue_type.get("id") or ""),
+        type_name=str(issue_type.get("name") or ""),
+        hierarchy_level=int(issue_type.get("hierarchyLevel", 0)),
+        is_subtask=bool(issue_type.get("subtask")),
+        parent_key=(fields.get("parent") or {}).get("key"),
+        subtask_keys=tuple(str(s.get("key")) for s in fields.get("subtasks") or []),
+    )
