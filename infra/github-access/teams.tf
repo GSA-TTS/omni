@@ -45,6 +45,12 @@ resource "github_team" "github_com" {
   description    = each.value.description
   privacy        = each.value.privacy
   parent_team_id = each.value.parent_team_id
+
+  lifecycle {
+    # notification_setting is not modeled in the catalog yet; ignore it so
+    # imported teams keep their live setting instead of the provider default.
+    ignore_changes = [notification_setting]
+  }
 }
 
 resource "github_team_membership" "github_com" {
@@ -69,6 +75,12 @@ resource "github_team" "github_enterprise" {
   description    = each.value.description
   privacy        = each.value.privacy
   parent_team_id = each.value.parent_team_id
+
+  lifecycle {
+    # notification_setting is not modeled in the catalog yet; ignore it so
+    # imported teams keep their live setting instead of the provider default.
+    ignore_changes = [notification_setting]
+  }
 }
 
 resource "github_team_membership" "github_enterprise" {
