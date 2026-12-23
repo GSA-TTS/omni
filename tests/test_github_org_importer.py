@@ -329,3 +329,56 @@ def test_reconcile_f2_org_chart_migrates_q2_and_adds_new_f2_units(
         'module.github_access.github_team.github_com["cloud-services-branch"]'
         not in import_targets
     )
+
+
+def test_discover_queries_only_immediate_team_members() -> None:
+    # Inherited (child-team) members must not be imported as direct memberships.
+    stub = _StubGraphQLClient()
+    discover_github_org(stub, "GSA-TTS")
+    member_queries = [q for q, _ in stub.calls if "OrgTeams" in q or "TeamMembers" in q]
+    assert member_queries
+    for query in member_queries:
+        assert "membership: IMMEDIATE" in query
+
+
+def test_render_preserves_explicit_empty_description(tmp_path: Path) -> None:
+    def team(slug: str, description: str | None) -> DiscoveredTeam:
+        return DiscoveredTeam(
+            slug=slug,
+            database_id=None,
+            name=slug,
+            description=description,
+            privacy="closed",
+            parent_slug=None,
+            parent_database_id=None,
+            members={},
+        )
+
+    catalog = CuratedCatalog(
+        organization="GSA-TTS",
+        manage_org_memberships=False,
+        read_delay_ms=100,
+        write_delay_ms=500,
+        memberships={},
+        teams={
+            "empty": team("empty", ""),
+            "described": team("described", "Real description"),
+            "absent": team("absent", None),
+        },
+        unassigned_org_members=[],
+        external_team_members=[],
+    )
+    catalog_dir = tmp_path / "catalog"
+    write_curated_catalog(catalog, catalog_dir)
+    teams_toml = (catalog_dir / "teams.toml").read_text(encoding="utf-8")
+    assert 'description = ""' in teams_toml
+
+    reloaded = load_curated_catalog(catalog_dir)
+    assert reloaded == catalog
+
+    artifacts = render_opentofu_artifacts(reloaded, tmp_path / "tofu")
+    tfvars = json.loads(artifacts["tfvars"].read_text(encoding="utf-8"))
+    rendered = tfvars["github_com"]["teams"]
+    assert rendered["empty"]["description"] == ""
+    assert rendered["described"]["description"] == "Real description"
+    assert rendered["absent"]["description"] == "Managed by OpenTofu"

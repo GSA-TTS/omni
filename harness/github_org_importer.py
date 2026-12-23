@@ -77,7 +77,7 @@ query OrgTeams($org: String!, $cursor: String) {
           slug
           databaseId
         }
-        members(first: 100) {
+        members(first: 100, membership: IMMEDIATE) {
           edges {
             role
             node {
@@ -103,7 +103,7 @@ TEAM_MEMBERS_GRAPHQL_QUERY = """
 query TeamMembers($org: String!, $slug: String!, $cursor: String) {
   organization(login: $org) {
     team(slug: $slug) {
-      members(first: 100, after: $cursor) {
+      members(first: 100, after: $cursor, membership: IMMEDIATE) {
         edges {
           role
           node {
@@ -128,18 +128,17 @@ class DiscoveredTeam:
     slug: str
     database_id: int | None
     name: str
-    description: str
+    description: str | None
     privacy: str
     parent_slug: str | None
     parent_database_id: int | None
     members: dict[str, str] = field(default_factory=dict)
 
     def as_dict(self) -> dict[str, Any]:
-        out: dict[str, Any] = {
-            "name": self.name,
-            "description": self.description,
-            "privacy": self.privacy,
-        }
+        out: dict[str, Any] = {"name": self.name}
+        if self.description is not None:
+            out["description"] = self.description
+        out["privacy"] = self.privacy
         if self.database_id is not None:
             out["database_id"] = self.database_id
         if self.parent_slug:
@@ -207,7 +206,16 @@ def discover_github_org(
     client: GraphQLClientProtocol,
     org: str,
 ) -> DiscoveredOrg:
-    """Discover all organization members, teams, and team roles via cached GraphQL."""
+    """Discover all organization members, teams, and team roles via cached GraphQL.
+
+    Team members are queried with ``membership: IMMEDIATE`` so the catalog only
+    holds direct memberships. The default (``ALL``) also returns members
+    inherited from child teams. Importing those would adopt memberships that
+    do not exist directly: the REST team-membership endpoint read by the
+    OpenTofu provider resolves inherited members as role ``member``, while
+    GraphQL reports organization owners as ``MAINTAINER``, so the plan shows a
+    role change that would create a new direct membership on apply.
+    """
     members: dict[str, str] = {}
     cursor: str | None = None
     while True:
@@ -438,11 +446,12 @@ def load_curated_catalog(catalog_dir: Path) -> CuratedCatalog:
     for slug, t_raw in sorted((teams_data.get("teams") or {}).items()):
         db_id = t_raw.get("database_id")
         parent_db_id = t_raw.get("parent_database_id")
+        raw_description = t_raw.get("description")
         teams[str(slug)] = DiscoveredTeam(
             slug=str(slug),
             database_id=int(db_id) if db_id is not None else None,
             name=str(t_raw.get("name") or slug),
-            description=str(t_raw.get("description") or ""),
+            description=(str(raw_description) if raw_description is not None else None),
             privacy=str(t_raw.get("privacy") or "closed"),
             parent_slug=t_raw.get("parent_slug"),
             parent_database_id=(
@@ -626,7 +635,14 @@ def render_opentofu_artifacts(
         )
         team_obj: dict[str, Any] = {
             "name": team.name,
-            "description": team.description or "Managed by OpenTofu",
+            # Render an explicit catalog value as-is (including ""), so imported
+            # teams with an empty live description do not plan a change. Only
+            # teams without a description key fall back to the default.
+            "description": (
+                team.description
+                if team.description is not None
+                else "Managed by OpenTofu"
+            ),
             "privacy": team.privacy,
             "parent_team_id": parent_id_str,
             "parent_team_key": team.parent_slug,
