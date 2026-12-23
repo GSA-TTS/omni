@@ -1,6 +1,8 @@
 locals {
-  github_com_teams        = var.github_com.enabled ? var.github_com.teams : {}
-  github_enterprise_teams = var.github_enterprise.enabled ? var.github_enterprise.teams : {}
+  github_com_memberships_org        = var.github_com.enabled ? var.github_com.memberships : {}
+  github_enterprise_memberships_org = var.github_enterprise.enabled ? var.github_enterprise.memberships : {}
+  github_com_teams                  = var.github_com.enabled ? var.github_com.teams : {}
+  github_enterprise_teams           = var.github_enterprise.enabled ? var.github_enterprise.teams : {}
 
   github_com_memberships = {
     for membership in flatten([
@@ -29,12 +31,20 @@ locals {
   }
 }
 
+resource "github_membership" "github_com" {
+  provider = github.github_com
+  for_each = local.github_com_memberships_org
+  username = each.key
+  role     = each.value
+}
+
 resource "github_team" "github_com" {
-  provider    = github.github_com
-  for_each    = local.github_com_teams
-  name        = each.value.name
-  description = each.value.description
-  privacy     = each.value.privacy
+  provider       = github.github_com
+  for_each       = local.github_com_teams
+  name           = each.value.name
+  description    = each.value.description
+  privacy        = each.value.privacy
+  parent_team_id = each.value.parent_team_id
 }
 
 resource "github_team_membership" "github_com" {
@@ -45,12 +55,20 @@ resource "github_team_membership" "github_com" {
   role     = each.value.role
 }
 
+resource "github_membership" "github_enterprise" {
+  provider = github.github_enterprise
+  for_each = local.github_enterprise_memberships_org
+  username = each.key
+  role     = each.value
+}
+
 resource "github_team" "github_enterprise" {
-  provider    = github.github_enterprise
-  for_each    = local.github_enterprise_teams
-  name        = each.value.name
-  description = each.value.description
-  privacy     = each.value.privacy
+  provider       = github.github_enterprise
+  for_each       = local.github_enterprise_teams
+  name           = each.value.name
+  description    = each.value.description
+  privacy        = each.value.privacy
+  parent_team_id = each.value.parent_team_id
 }
 
 resource "github_team_membership" "github_enterprise" {
