@@ -214,8 +214,46 @@ def test_discover_curate_and_render_opentofu_pipeline(tmp_path: Path) -> None:
 def test_reconcile_f2_org_chart_migrates_q2_and_adds_new_f2_units(
     tmp_path: Path,
 ) -> None:
-    repo_root = Path(__file__).resolve().parent.parent.parent
-    f2_chart = repo_root / "catalog" / "gsa-tts" / "f2-org-chart.json"
+    # Synthetic, self-contained F2 chart (shape matches the admins-github catalog).
+    f2_chart = tmp_path / "f2-org-chart.json"
+    f2_chart.write_text(
+        json.dumps(
+            {
+                "root_org_symbol": "F2",
+                "units": [
+                    {
+                        "org_symbol": "F2",
+                        "team_name": "Technology-Transformation-Services",
+                        "team_slug": "technology-transformation-services",
+                        "description": "Office of Technology Transformation Services (F2)",
+                        "parent_symbol": None,
+                        "legacy_q2_slug": "technology-transformation-services",
+                        "existing_database_id": 12822252,
+                    },
+                    {
+                        "org_symbol": "F20A",
+                        "team_name": "Cloud-Division",
+                        "team_slug": "cloud-division",
+                        "description": "Cloud Division (F20A)",
+                        "parent_symbol": "F2",
+                        "legacy_q2_slug": "cloud-gov-division",
+                        "existing_database_id": 12822320,
+                    },
+                    {
+                        "org_symbol": "F20AC",
+                        "team_name": "Cloud-Services-Branch",
+                        "team_slug": "cloud-services-branch",
+                        "description": "Cloud Services Branch (F20AC)",
+                        "parent_symbol": "F20A",
+                        "legacy_q2_slug": None,
+                        "existing_database_id": None,
+                    },
+                ],
+                "deprecated_q2_slugs": ["tts-delivery"],
+            }
+        ),
+        encoding="utf-8",
+    )
 
     initial = CuratedCatalog(
         organization="GSA-TTS",
