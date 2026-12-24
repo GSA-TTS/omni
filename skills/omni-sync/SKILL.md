@@ -111,6 +111,7 @@ populate the generated gitignored `.env` through an approved secret mechanism.
 | `omni-sync bench --target <t> --id <issue_id>` | Measure CLI invocation count + latency for a read (regression guard). |
 | `omni-sync gh-jira sync-jira-from-github [--apply]` | Jira ← GitHub: labels, assignee, milestone-as-label, sync comment. |
 | `omni-sync gh-jira backfill-github-from-jira [--apply]` | GitHub ← Jira: assignee backfill only, fail-closed. |
+| `omni-sync jira epic-to-story <EPIC> --parent <EPIC2> [--apply]` | Convert an Epic to a Story under another Epic and its children to Sub-tasks via the Jira bulk move API; dry-run default, verified after apply. |
 
 Targets: `gh-tts` (github.com), `gh-enterprise` (GitHub Enterprise; host from
 the required `GITHUB_ENTERPRISE_HOST`), `gl-cg` (GitLab cloud.gov), `jira-mod`
@@ -119,7 +120,7 @@ the required `GITHUB_ENTERPRISE_HOST`), `gl-cg` (GitLab cloud.gov), `jira-mod`
 `[gitlab].host` and `[gitlab].project` as authoritative defaults; environment
 values override them when set.
 
-**Defaults are safe:** `sync` and the `gh-jira` commands default to `--dry-run`.
+**Defaults are safe:** `sync`, the `gh-jira` commands, and `jira epic-to-story` default to `--dry-run`.
 Pass `--apply` to write.
 
 Batch commands are best-effort: they report all independent results, then exit

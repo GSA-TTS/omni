@@ -416,6 +416,27 @@ Key safety invariants carried over from the source tooling:
 - Reads GitHub via REST (`gh api --paginate`), leaving the GraphQL project quota
   untouched.
 
+## Restructure Jira Hierarchy (Epic to Story with Sub-tasks)
+
+`acli jira workitem edit --type` and a plain parent update cannot cross
+hierarchy levels, so `jira-hierarchy` only handles same-level changes. To
+retire an Epic into the standard Story-with-Sub-tasks shape, use the Jira bulk
+move API through:
+
+```sh
+omni-sync jira epic-to-story FPDF-625 --parent FPDF-261          # dry run
+omni-sync jira epic-to-story FPDF-625 --parent FPDF-261 --apply  # write
+```
+
+The command converts the Epic to a Story under `--parent` (an Epic), then
+converts its direct children to Sub-tasks of that Story, waiting for each bulk
+task and re-reading Jira to verify. It blocks (exit `1`, no writes) when the
+input is not an Epic, the new parent is not an Epic, keys are outside the
+configured project, or a child already has sub-tasks (Jira cannot nest them).
+It needs `JIRA_EMAIL`, `JIRA_API_TOKEN`, and the global "Make bulk changes"
+permission, and never reads or writes descriptions. Run one Epic, inspect Jira,
+then continue.
+
 ## Architecture
 
 ```
